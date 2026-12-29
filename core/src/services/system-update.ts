@@ -11,6 +11,9 @@ const { UPDATE_SETTINGS_FILENAME, readBackupEnabled } = require('./release-compa
 const releaseManager = require('./release-manager');
 const { inspectInstallation, installStamp, targetFingerprints, runningComponents, compareComponents, hostMaintenanceMessage } = require('./update-plan');
 
+const OFFICIAL_UPDATE_REPO = 'https://github.com/BUGDey/qq-farm-bot-ll.git';
+const OFFICIAL_UPDATE_BRANCH = 'main';
+
 export interface IncomingCommitInfo {
     hash: string;
     shortHash: string;
@@ -53,6 +56,7 @@ export interface SystemUpdateStatus {
     upstream: string;
     remote: string;
     remoteBranch: string;
+    remoteAllowed: boolean;
     behindCount: number;
     aheadCount: number;
     dirtyFiles: string[];
@@ -81,6 +85,18 @@ export interface SystemUpdateServiceOptions {
     spawnRunner?: typeof spawn;
     execGit?: (cwd: string, args: string[]) => Promise<string>;
     now?: () => number;
+}
+
+function normalizeOfficialRepoUrl(value: unknown): string {
+    let url = String(value || '').trim().toLowerCase().replace(/\/+$/, '');
+    const proxied = /^(https?:\/\/[^/]+\/)(https:\/\/github\.com\/.+)$/i.exec(url);
+    if (proxied) url = proxied[2].replace(/\/+$/, '');
+    if (url.endsWith('.git')) url = url.slice(0, -4);
+    return url;
+}
+
+function isOfficialUpdateRemote(value: unknown): boolean {
+    return normalizeOfficialRepoUrl(value) === normalizeOfficialRepoUrl(OFFICIAL_UPDATE_REPO);
 }
 
 function createUpdateError(message: string, statusCode = 400, code = 'SYSTEM_UPDATE_ERROR'): Error {
@@ -220,7 +236,7 @@ function createSystemUpdateService(options: SystemUpdateServiceOptions = {}) {
                 mode: 'docker' as const,
                 repoRoot: null,
                 gitSupported: false,
-                unsupportedReason: '当前运行在 Docker 容器中，请重建镜像或执行 docker compose up -d --build --no-deps qq-farm-bot 更新。',
+                unsupportedReason: '当前运行在 Docker 容器中。版本更新来源为 ' + OFFICIAL_UPDATE_REPO + ' 的 ' + OFFICIAL_UPDATE_BRANCH + ' 分支，请在宿主机拉取后执行 docker compose up -d --build --no-deps qq-farm-bot。',
                 applySupported: false,
                 applyUnsupportedReason: 'Docker 容器请通过镜像重建更新，不支持容器内自更新。',
             };
@@ -350,6 +366,7 @@ function createSystemUpdateService(options: SystemUpdateServiceOptions = {}) {
 
         let remote = '';
         let remoteBranch = '';
+        let remoteAllowed = false;
         if (upstream) {
             const cfgRemote = (await execGit(repoRoot, ['config', '--get', `branch.${branch}.remote`]).catch(() => '')).trim();
             if (cfgRemote && upstream.startsWith(`${cfgRemote}/`)) {
@@ -360,6 +377,8 @@ function createSystemUpdateService(options: SystemUpdateServiceOptions = {}) {
                 remote = slash > 0 ? upstream.slice(0, slash) : '';
                 remoteBranch = slash > 0 ? upstream.slice(slash + 1) : '';
             }
+            const remoteUrl = await execGit(repoRoot, ['remote', 'get-url', remote]).catch(() => '');
+            remoteAllowed = isOfficialUpdateRemote(remoteUrl);
         }
 
         const dirtyRaw = await execGit(repoRoot, ['status', '--porcelain', '--untracked-files=no']);
@@ -410,6 +429,7 @@ function createSystemUpdateService(options: SystemUpdateServiceOptions = {}) {
             upstream,
             remote,
             remoteBranch,
+            remoteAllowed,
             aheadCount,
             behindCount,
             dirtyFiles,
@@ -417,9 +437,15 @@ function createSystemUpdateService(options: SystemUpdateServiceOptions = {}) {
         };
     };
 
-    const assertUpdatableBranch = (repo: Pick<SystemUpdateStatus, 'detached' | 'upstream' | 'remote' | 'remoteBranch' | 'dirtyFiles' | 'aheadCount'>): void => {
+    const assertUpdatableBranch = (repo: Pick<SystemUpdateStatus, 'detached' | 'upstream' | 'remote' | 'remoteBranch' | 'dirtyFiles' | 'aheadCount'> & { remoteAllowed?: boolean }): void => {
         if (repo.detached || !repo.upstream || !repo.remote || !repo.remoteBranch) {
             throw createUpdateError('当前分支未关联远程跟踪分支，或处于游离 HEAD 状态', 400, 'NO_UPSTREAM');
+        }
+        if (!repo.remoteAllowed) {
+            throw createUpdateError('当前 Git 远程不是项目指定的更新仓库，已禁用在线更新', 400, 'INVALID_UPDATE_REMOTE');
+        }
+        if (repo.remoteBranch !== OFFICIAL_UPDATE_BRANCH) {
+            throw createUpdateError('当前分支未跟踪项目的 ' + OFFICIAL_UPDATE_BRANCH + ' 分支，已禁用在线更新', 400, 'INVALID_UPDATE_BRANCH');
         }
         if (repo.dirtyFiles.length > 0) {
             throw createUpdateError(`工作区存在未提交的本地修改（${repo.dirtyFiles[0]}），已阻止自动拉取`, 409, 'DIRTY_WORKTREE');
@@ -476,6 +502,7 @@ function createSystemUpdateService(options: SystemUpdateServiceOptions = {}) {
                 upstream: '',
                 remote: '',
                 remoteBranch: '',
+                remoteAllowed: false,
                 behindCount: 0,
                 aheadCount: 0,
                 dirtyFiles: [],
@@ -525,7 +552,15 @@ function createSystemUpdateService(options: SystemUpdateServiceOptions = {}) {
                 updateHint = '点击「应用更新」准备所需文件，再检查网页端和服务端是否有更新。';
             }
         }
-        const canCheck = Boolean(!repo.detached && repo.upstream);
+        const canCheck = Boolean(
+            !repo.detached
+            && repo.upstream
+            && repo.remoteAllowed
+            && repo.remoteBranch === OFFICIAL_UPDATE_BRANCH,
+        );
+        const sourceRestriction = repo.remoteAllowed
+            ? (repo.remoteBranch === OFFICIAL_UPDATE_BRANCH ? '' : '当前分支未跟踪项目的 ' + OFFICIAL_UPDATE_BRANCH + ' 分支，已禁用在线更新。')
+            : '当前 Git 远程不是项目指定的更新仓库，已禁用在线更新。';
         const canPull = Boolean(
             canCheck
             && !deployBusy
@@ -545,7 +580,7 @@ function createSystemUpdateService(options: SystemUpdateServiceOptions = {}) {
         return {
             mode: envInfo.mode,
             gitSupported: true,
-            unsupportedReason: '',
+            unsupportedReason: sourceRestriction,
             applySupported: envInfo.applySupported,
             applyUnsupportedReason: envInfo.applyUnsupportedReason,
             branch: repo.branch,
@@ -560,6 +595,7 @@ function createSystemUpdateService(options: SystemUpdateServiceOptions = {}) {
             upstream: repo.upstream,
             remote: repo.remote,
             remoteBranch: repo.remoteBranch,
+            remoteAllowed: repo.remoteAllowed,
             behindCount: repo.behindCount,
             aheadCount: repo.aheadCount,
             dirtyFiles: repo.dirtyFiles,
@@ -586,6 +622,12 @@ function createSystemUpdateService(options: SystemUpdateServiceOptions = {}) {
         const repo = await inspectRepoLocal(envInfo.repoRoot);
         if (repo.detached || !repo.upstream || !repo.remote) {
             throw createUpdateError('当前分支未关联远程跟踪分支，或处于游离 HEAD 状态', 400, 'NO_UPSTREAM');
+        }
+        if (!repo.remoteAllowed) {
+            throw createUpdateError('当前 Git 远程不是项目指定的更新仓库，已禁用在线更新', 400, 'INVALID_UPDATE_REMOTE');
+        }
+        if (repo.remoteBranch !== OFFICIAL_UPDATE_BRANCH) {
+            throw createUpdateError('当前分支未跟踪项目的 ' + OFFICIAL_UPDATE_BRANCH + ' 分支，已禁用在线更新', 400, 'INVALID_UPDATE_BRANCH');
         }
         try {
             await execGitNetworkWithGithubProxy(execGit, envInfo.repoRoot, repo.remote, ['fetch', '--prune', repo.remote]);

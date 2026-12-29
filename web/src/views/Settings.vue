@@ -3013,7 +3013,7 @@ onBeforeUnmount(() => {
                 </div>
               </dl>
 
-              <div v-if="!updateStatus.gitSupported" class="update-notice update-notice--muted">
+              <div v-if="!updateStatus.gitSupported || updateStatus.unsupportedReason" class="update-notice update-notice--muted">
                 {{ updateStatus.unsupportedReason }}
               </div>
 

@@ -1,6 +1,6 @@
 # 面板内更新（可选）
 
-面板自带「检测上游新版本 + 一键更新」的界面，但容器内不做 git / docker 操作：真正拉取代码、构建镜像、重启容器的是宿主机上的更新器 `tools/updater`。不安装更新器时，面板只会提示「尚未检测到宿主机更新器」，其他功能不受影响。
+面板包含版本信息展示和更新状态接口。Docker 容器内不执行 git 或 docker 操作，也不会直接调用宿主机更新器。容器中的「版本更新」区域会明确提示当前运行在 Docker 中，并要求在宿主机部署目录拉取 `main` 后重建容器。宿主机更新器 `tools/updater` 是可选安装项，负责定时检查、构建和重启。
 
 ## 架构
 
@@ -10,7 +10,7 @@
 │ POST /api/update/check   写 update-check-request     │
 │ POST /api/update/apply   写 update-request.json      │
 └───────────────┬───────────────────────┘
-                │ 共享数据卷 qq-farm-data
+                │ 共享数据目录（由 Compose 的 FARM_DOCKER_DATA_DIR 配置）
 ┌───────────────┴───────────────────────┐
 │ 宿主机更新器                                    │
 │ update-check.sh  定时 fetch + 写状态 + Bark 通知  │
@@ -19,14 +19,15 @@
 └───────────────────────────────────────┘
 ```
 
-- 状态文件与请求文件都放在容器数据卷里（默认 `/var/lib/docker/volumes/qq-farm-data/_data/`），面板与宿主机通过文件协作。
+- 安装宿主机更新器后，状态文件和请求文件由更新器自己的 `DATA` 目录决定。当前 Compose 默认把业务数据绑定到项目上一级的 `data/`，请将 `DATA` 指向该目录或显式配置独立的数据目录。
 - 检测结果写入 `update-status.json`（当前版本 / 最新版本 / 落后提交数 / 提交摘要 / 检查时间）。
-- 面板「检查更新」写 `update-check-request`，「立即更新」写 `update-request.json`；`qq-farm-bot-update-agent.path` 约 1 秒内触发 `update-agent.sh`，`.timer` 每分钟兜底。
+- Docker 容器中的面板按钮不会替宿主机执行拉取和重建。安装并配置宿主机更新器后，更新器 agent 才会消费 `update-check-request` 和 `update-request.json`，由 `qq-farm-bot-update-agent.path` 和 `.timer` 触发检查。
 
 ## 前置条件
 
 - 部署目录是 **git checkout** 并跟踪上游（`git clone https://github.com/BUGDey/qq-farm-bot-ll.git qq-farm-bot` 或手动 clone 到 `/opt/qq-farm-bot`）。
 - 容器名 `qq-farm-bot`、数据卷 `qq-farm-data`（默认 compose 配置即如此）。
+- 更新器只接受项目 GitHub 仓库的 HTTPS 地址，允许原有 GitHub 镜像格式 `https://镜像域名/https://github.com/BUGDey/qq-farm-bot-ll.git`。其它远程地址会跳过检查和更新，日志不会记录被拒绝的现场地址。
 - 宿主机有 `python3`、`git`、`docker compose`，并以 root 运行 systemd 单元。
 
 ## 安装
@@ -64,8 +65,8 @@ systemctl enable --now qq-farm-bot-update.timer \
 | --- | --- | --- |
 | `REPO` | `/opt/qq-farm-bot` | 部署目录（git checkout） |
 | `OPS` | `/opt/qq-farm-bot-ops` | 更新器脚本目录 |
-| `DATA` | `/var/lib/docker/volumes/qq-farm-data/_data` | 容器数据卷在宿主机上的路径 |
-| `UPSTREAM_BRANCH` | `master` | 跟踪的上游分支 |
+| `DATA` | `/var/lib/docker/volumes/qq-farm-data/_data` | 更新状态和请求文件目录。Compose 使用 `FARM_DOCKER_DATA_DIR` 时请同步调整 |
+| `UPSTREAM_BRANCH` | `main` | 跟踪的项目分支 |
 | `AUTO_APPLY` | `0` | 设为 `1` 时，`update-check.sh` 检测到新提交会自动执行 `update-apply.sh` |
 | `EXPECTED_BRANCH` | 空 | 设置后要求部署目录处于该分支，否则拒绝更新 |
 | `IMAGE` / `ROLLBACK` / `CONTAINER` | `qq-farm-bot:latest` / `qq-farm-bot:rollback` / `qq-farm-bot` | 镜像与容器名 |

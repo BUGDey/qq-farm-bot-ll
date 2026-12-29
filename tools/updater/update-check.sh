@@ -13,7 +13,7 @@ LOG=${LOG:-/var/log/qq-farm-bot-update.log}
 NOTIFY=${NOTIFY:-$OPS/notify.py}
 SEEN_FILE=$STATE/last-notified-sha
 LOCK=${LOCK:-/run/qq-farm-bot-update.lock}
-UPSTREAM_BRANCH=${UPSTREAM_BRANCH:-master}
+UPSTREAM_BRANCH=${UPSTREAM_BRANCH:-main}
 MAX_LINES=${MAX_LINES:-12}
 AUTO_APPLY=${AUTO_APPLY:-0}
 # GitHub 国内代理：fetch 依次尝试这些前缀，全部失败再回退直连。设为 off 关闭。
@@ -25,6 +25,31 @@ exec 9>"$LOCK"
 flock -n 9 || exit 0
 
 log() { printf '%s %s\n' "$(date -Is)" "$*" >>"$LOG"; }
+
+# Only the project's GitHub repository is an allowed update source. A configured
+# mirror may wrap the direct URL as https://mirror/https://github.com/... .
+# Keep the rejected URL out of logs and notifications.
+is_allowed_origin_url() {
+    local url="${1:-}" normalized="${url,,}"
+    [[ "$normalized" =~ ^https://github\.com/bugdey/qq-farm-bot-ll(\.git)?/?$ ]] \
+        || [[ "$normalized" =~ ^https?://[^/]+/https://github\.com/bugdey/qq-farm-bot-ll(\.git)?/?$ ]]
+}
+
+validate_origin() {
+    local url
+    local -a urls=()
+    mapfile -t urls < <(git config --get-all remote.origin.url 2>/dev/null || true)
+    if [[ ${#urls[@]} -eq 0 ]]; then
+        log 'origin remote is missing or unavailable; update skipped'
+        return 1
+    fi
+    for url in "${urls[@]}"; do
+        if ! is_allowed_origin_url "$url"; then
+            log 'origin remote is not an allowed project source; update skipped'
+            return 1
+        fi
+    done
+}
 
 fetch_upstream() {
     local remote_url prefix old_base=""
@@ -74,6 +99,9 @@ if [ "${1:-}" = "--test-notify" ]; then
 fi
 
 cd "$REPO"
+if ! validate_origin; then
+    exit 1
+fi
 if ! fetch_upstream; then
     log "git fetch failed, skip this round"
     exit 1
