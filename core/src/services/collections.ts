@@ -2,19 +2,72 @@ export {};
 
 const { getItemById, getItemImageById } = require('../config/gameConfig');
 const fs = require('node:fs');
-const { getResourcePath } = require('../config/runtime-paths');
-const config = (name: string) => JSON.parse(fs.readFileSync(getResourcePath('gameConfig', 'collections', `${name}.json`), 'utf8'));
-const seriesConfig = config('CollectionSeries');
-const itemConfig = config('CollectionItem');
-const starConfig = config('CollectionStarLevelNeed');
-const scoreConfig = config('CollectionScore');
-const rewardConfig = config('CollectionScoreReward');
-const conditionConfig = config('CollectionCondition');
-const pedestalConfig = config('CollectionPedestal');
-const groupConfig = config('CollectionGroup');
-const buffs = JSON.parse(fs.readFileSync(getResourcePath('gameConfig', 'BuffCfg.json'), 'utf8'));
-const mutants = JSON.parse(fs.readFileSync(getResourcePath('gameConfig', 'MutantEffect.json'), 'utf8'));
-const probabilities = config('MutantPublicity');
+const path = require('node:path');
+const { getResourcePath, resolveGameConfigFile, getDataFile } = require('../config/runtime-paths');
+/**
+ * 藏品配置同时有内置版本和官方资源同步覆盖层（data/game-config-sync）。
+ * 覆盖层可能来自旧版 CDN，缺少后续新增的系列/藏品（例如「蜀不胜数」3002 与 730011~730016），
+ * 直接优先读覆盖层会让这些藏品在 GetCollections 归一化时被整段丢掉，前端就永远是「未收集」。
+ * 这里按主键合并：内置完整表打底，覆盖层覆盖同主键行并补充新行。
+ */
+const COLLECTION_CONFIG_KEYS: Record<string, (row: any) => string> = {
+    CollectionCondition: row => String(row.condition_id),
+    CollectionGroup: row => `${row.series_id}|${row.group_name}`,
+    CollectionItem: row => String(row.item_id),
+    CollectionParams: row => String(row.key),
+    CollectionPedestal: row => String(row.pedestal_id),
+    CollectionScore: row => `${row.category}|${row.star_level}`,
+    CollectionScoreReward: row => `${row.category}|${row.level}`,
+    CollectionSeries: row => String(row.series_id),
+    CollectionStarLevelNeed: row => `${row.series_id}|${row.star_level}`,
+    MutantPublicity: row => `${row.mutant_id}|${row.rarity}`,
+};
+function mergeCollectionRows(builtinRows: any[], overlayRows: any[], keyOf: (row: any) => string): any[] {
+    const overlay = new Map<string, any>(overlayRows.map((row: any) => [keyOf(row), row]));
+    const builtin = new Set<string>(builtinRows.map((row: any) => keyOf(row)));
+    const merged = builtinRows.map((row: any) => overlay.get(keyOf(row)) ?? row);
+    for (const row of overlayRows) {
+        const key = keyOf(row);
+        if (!builtin.has(key)) merged.push(row);
+    }
+    return merged;
+}
+function config(name: string): any {
+    const builtinPath = getResourcePath('gameConfig', 'collections', `${name}.json`);
+    const activePath = resolveGameConfigFile('collections', `${name}.json`);
+    const builtin = JSON.parse(fs.readFileSync(builtinPath, 'utf8'));
+    if (activePath === builtinPath) return builtin;
+    const overlay = JSON.parse(fs.readFileSync(activePath, 'utf8'));
+    if (!Array.isArray(builtin) || !Array.isArray(overlay)) return overlay;
+    const keyOf = COLLECTION_CONFIG_KEYS[name] || ((row: any) => JSON.stringify(row));
+    return mergeCollectionRows(builtin, overlay, keyOf);
+}
+let seriesConfig = config('CollectionSeries');
+let itemConfig = config('CollectionItem');
+let starConfig = config('CollectionStarLevelNeed');
+let scoreConfig = config('CollectionScore');
+let rewardConfig = config('CollectionScoreReward');
+let conditionConfig = config('CollectionCondition');
+let pedestalConfig = config('CollectionPedestal');
+let groupConfig = config('CollectionGroup');
+let buffs = JSON.parse(fs.readFileSync(resolveGameConfigFile('BuffCfg.json'), 'utf8'));
+let mutants = JSON.parse(fs.readFileSync(resolveGameConfigFile('MutantEffect.json'), 'utf8'));
+let probabilities = config('MutantPublicity');
+
+/** 重新读取藏品相关配置表（热同步写完覆盖层后调用）。 */
+function reloadCollectionsConfigs(): void {
+    seriesConfig = config('CollectionSeries');
+    itemConfig = config('CollectionItem');
+    starConfig = config('CollectionStarLevelNeed');
+    scoreConfig = config('CollectionScore');
+    rewardConfig = config('CollectionScoreReward');
+    conditionConfig = config('CollectionCondition');
+    pedestalConfig = config('CollectionPedestal');
+    groupConfig = config('CollectionGroup');
+    buffs = JSON.parse(fs.readFileSync(resolveGameConfigFile('BuffCfg.json'), 'utf8'));
+    mutants = JSON.parse(fs.readFileSync(resolveGameConfigFile('MutantEffect.json'), 'utf8'));
+    probabilities = config('MutantPublicity');
+}
 
 const CATEGORY = 1;
 const DISPLAY_SLOT = 1;
@@ -123,6 +176,33 @@ function normalizeCollections(reply: any): any {
 }
 
 let pendingSnapshot: Promise<any> | null = null;
+let lastGoodSnapshot: any = null;
+
+function collectionCacheFile(): string {
+    const id = String(process.env.FARM_ACCOUNT_ID || 'default').replace(/[^\w.-]/g, '_') || 'default';
+    return getDataFile('collections-cache', `${id}.json`);
+}
+
+function readCachedSnapshot(): any {
+    try {
+        const parsed = JSON.parse(fs.readFileSync(collectionCacheFile(), 'utf8'));
+        const data = parsed?.data ?? parsed;
+        return data && Array.isArray(data.series) ? data : null;
+    } catch {
+        return null;
+    }
+}
+
+function writeCachedSnapshot(snapshot: any): void {
+    try {
+        const file = collectionCacheFile();
+        fs.mkdirSync(path.dirname(file), { recursive: true });
+        fs.writeFileSync(file, JSON.stringify({ updatedAt: Date.now(), data: snapshot }));
+    } catch {
+        // 缓存写不进去不影响正常读取
+    }
+}
+
 async function readCollectionsReply(): Promise<any> {
     const { sendMsgAsync } = require('../utils/network');
     const { types } = require('../utils/proto');
@@ -134,7 +214,24 @@ async function readCollectionsReply(): Promise<any> {
 function getCollectionsSnapshot(options: { fresh?: boolean } = {}): Promise<any> {
     if (options.fresh) return readCollectionsReply().then(normalizeCollections);
     if (pendingSnapshot) return pendingSnapshot;
-    const request = readCollectionsReply().then(normalizeCollections);
+    const request = readCollectionsReply()
+        .then(normalizeCollections)
+        .then((snapshot) => {
+            lastGoodSnapshot = snapshot;
+            writeCachedSnapshot(snapshot);
+            return snapshot;
+        })
+        .catch((error) => {
+            // 重启/重连瞬间实时读失败时，沿用上次成功快照，避免已激活藏品被误显示成未收集。
+            const cached = lastGoodSnapshot || readCachedSnapshot();
+            if (cached) {
+                try {
+                    require('../utils/utils').logWarn('藏品', `实时状态读取失败，沿用上次缓存：${error?.message || error}`);
+                } catch {}
+                return cached;
+            }
+            throw error;
+        });
     pendingSnapshot = request;
     request.finally(() => { if (pendingSnapshot === request) pendingSnapshot = null; }).catch(() => {});
     return request;
@@ -276,6 +373,45 @@ function operateCollections(action: string, input: any = {}): Promise<any> {
     throw collectionError('INVALID_ARGUMENT', '未知的藏品操作');
 }
 
+/**
+ * 文创藏品「自动激活」候选（自动化用，只读）：
+ * 川蜀文创所在的 category=1 系列里，0 星（未激活）且已解锁、材料足够的藏品。
+ * 只激活（0→1 星），不做后续升星——升星要花额外副本，留给用户手动决定。
+ * 复用 getCollectionsSnapshot 的并发合并，不额外打接口。
+ */
+async function getActivationCandidates(): Promise<any[]> {
+    const snapshot = await getCollectionsSnapshot();
+    const out: any[] = [];
+    for (const series of snapshot?.series || []) {
+        for (const item of series.items || []) {
+            if (Number(item.starLevel) !== 0) continue;
+            if (item.canUpgrade !== true) continue;
+            out.push({
+                id: Number(item.id),
+                name: item.name,
+                starLevel: 0,
+                ownCount: item.ownCount,
+                seriesId: Number(series.id),
+                expectedCosts: (item.nextStarCosts || []).map((cost: any) => ({ itemId: Number(cost.itemId), count: Number(cost.count) })),
+            });
+        }
+    }
+    return out;
+}
+
+/**
+ * 藏品「评分奖励」自动领取候选（自动化用，只读）：
+ * 已达标（reached）但还没领（!claimed）的档位。评分奖励一次领取会打包所有达标档位，
+ * 所以这里只需判断「有没有可领的」，返回达标档位列表供日志展示；真正领取交给 claimCollectionRewards。
+ * 复用 getCollectionsSnapshot 的快照合并与 fresh 语义：激活藏品后总评分可能上升，这里读到的是最新评分。
+ */
+async function getScoreRewardCandidates(): Promise<any[]> {
+    const snapshot = await getCollectionsSnapshot();
+    return (snapshot?.milestones || [])
+        .filter((row: any) => row.reached === true && row.claimed !== true)
+        .map((row: any) => ({ level: row.level, score: row.score }));
+}
+
 function getMutationCatalog(): any {
     const effects = mutants.filter((row: any) => !row.hide_ui).sort((a: any, b: any) => a.sort - b.sort).map((row: any) => {
         const [action, value] = String(row.actions).split(':').map(Number);
@@ -298,4 +434,4 @@ function getMutationCatalog(): any {
     };
 }
 
-module.exports = { getCollectionsSnapshot, normalizeCollections, getMutationCatalog, prepareCollectionUpgrade, upgradeCollection, claimCollectionRewards, setCollectionDisplay, operateCollections };
+module.exports = { reloadCollectionsConfigs, getCollectionsSnapshot, normalizeCollections, getActivationCandidates, getScoreRewardCandidates, getMutationCatalog, prepareCollectionUpgrade, upgradeCollection, claimCollectionRewards, setCollectionDisplay, operateCollections };

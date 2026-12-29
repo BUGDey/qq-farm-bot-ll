@@ -4,7 +4,7 @@ import { NButton } from 'naive-ui/es/button'
 import { storeToRefs } from 'pinia'
 import { computed, onUnmounted, ref, watch } from 'vue'
 import api from '@/api'
-import { activityHasGameplay } from '@/components/activity/gameplays'
+import { activityHasGameplay, inferGameplayKey } from '@/components/activity/gameplays'
 import { useAccountStore } from '@/stores/account'
 import { normalizeActivityDirectory, useActivityCenterStore } from '@/stores/activity-center'
 import PetMascot from './PetMascot.vue'
@@ -275,8 +275,17 @@ function activityIconSrc(activity: ActivityDirectoryItemDto) {
     return '/activity-assets/pet-diary/S3Open_dog_1.png'
   if (activity.gameplayKey === 'milk')
     return '/activity-assets/milk-tea/logo.png'
+  if (activity.gameplayKey === 'yishuhuanfu')
+    return '/activity-assets/yishuhuanfu/icon.png'
   if (activity.gameplayKey === 'wish' || activity.gameplayKey === 'happy')
     return `/activity-assets/autumn/${activity.gameplayKey}.png`
+  const gameplayKey = activity.gameplayKey || inferGameplayKey(activity)
+  if (gameplayKey === 'winterwish')
+    return '/activity-assets/winter-wish/icon_skinLottery.png'
+  if (gameplayKey === 'qingmei')
+    return '/activity-assets/qingmei/icon.png'
+  if (gameplayKey === 'chuanshu')
+    return '/activity-assets/chuanshu/icon.png'
   return ''
 }
 const shortDateFormatter = new Intl.DateTimeFormat('zh-CN', { month: '2-digit', day: '2-digit' })
@@ -506,6 +515,8 @@ function openActivity(activity: ActivityDirectoryItemDto) {
   align-items: center;
   gap: 8px;
   padding: 6px 12px 6px 8px;
+  border: 1px solid var(--ui-border);
+
   border: 1px solid color-mix(in srgb, var(--ui-warning) 22%, var(--ui-border));
   border-radius: 999px;
   color: var(--ui-ink);
@@ -604,6 +615,8 @@ function openActivity(activity: ActivityDirectoryItemDto) {
   overflow: hidden;
   border: 1px solid var(--ui-border);
   border-radius: 12px;
+  background: var(--ui-surface);
+
   background: color-mix(in srgb, var(--ui-surface) 70%, transparent);
   list-style: none;
 }
@@ -773,6 +786,8 @@ function openActivity(activity: ActivityDirectoryItemDto) {
 
 .activity-entry--ended {
   border-color: rgba(89, 102, 97, 0.18);
+  background: var(--ui-surface-soft);
+
   background: color-mix(in srgb, var(--ui-surface-soft) 70%, transparent);
 }
 

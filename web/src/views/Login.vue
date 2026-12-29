@@ -104,9 +104,10 @@ async function handleSubmit() {
 async function fetchGameVersion() {
   try {
     const res = await api.get('/api/game-version')
-    if (res.data.ok)
+    if (res.data.ok) {
       gameVersion.value = res.data.clientVersion
-    wxGameVersion.value = res.data.wxClientVersion || ''
+      wxGameVersion.value = res.data.wxClientVersion || ''
+    }
   }
   catch (e) {
     console.error('获取游戏版本失败:', e)
@@ -193,7 +194,7 @@ onMounted(fetchGameVersion)
           <span v-if="gameVersion">QQ {{ gameVersion }}</span>
           <span v-if="wxGameVersion">微信 {{ wxGameVersion }}</span>
         </div>
-        <a href="https://github.com/liyangpengs/qq-farm-bot" target="_blank" rel="noopener noreferrer" class="github-link" aria-label="GitHub">
+        <a href="https://github.com/BUGDey/qq-farm-bot-ll" target="_blank" rel="noopener noreferrer" class="github-link" aria-label="GitHub">
           <span class="i-carbon-logo-github" />
         </a>
       </footer>
@@ -223,6 +224,8 @@ onMounted(fetchGameVersion)
   inset: 8% 7%;
   border: 1px solid rgba(67, 141, 99, 0.08);
   border-radius: 36px;
+  background: var(--ui-surface-soft);
+
   background: color-mix(in srgb, var(--ui-surface-strong) 22%, transparent);
   content: '';
 }
@@ -234,6 +237,8 @@ onMounted(fetchGameVersion)
   padding: 30px;
   border: 1px solid var(--ui-border);
   border-radius: 18px;
+  background: var(--ui-bg);
+
   background: color-mix(in srgb, var(--ui-bg) 82%, transparent);
   box-shadow:
     0 28px 76px rgba(55, 75, 61, 0.16),
@@ -258,7 +263,7 @@ onMounted(fetchGameVersion)
 .logo-kicker {
   color: var(--ui-primary);
   font-size: 10px;
-  font-weight: var(--fw-700);
+  font-weight: 700;
 }
 
 .logo-title {
@@ -294,7 +299,7 @@ onMounted(fetchGameVersion)
   gap: 7px;
   color: var(--ui-ink);
   font-size: 13px;
-  font-weight: var(--fw-600);
+  font-weight: 600;
 }
 
 .form-label > span {
@@ -306,6 +311,8 @@ onMounted(fetchGameVersion)
   border-color: var(--ui-border);
   border-radius: 10px;
   color: var(--ui-ink);
+  background: var(--ui-surface-strong);
+
   background: color-mix(in srgb, var(--ui-surface-strong) 70%, transparent);
 }
 

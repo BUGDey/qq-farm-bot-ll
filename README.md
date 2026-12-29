@@ -1,10 +1,8 @@
 # QQ 农场多账号挂机 + Web 面板
 
-> 本仓库（两个平台同步，内容一致）：[GitHub](https://github.com/BUGDey/qq-farm-bot-ll) · [Gitee](https://gitee.com/bugdey/qq-farm-bot-ll)
->
-> 基于上游 [liyangpengs/qq-farm-bot](https://github.com/liyangpengs/qq-farm-bot) 整理，额外附带 `qq-farm.sh` 一键管理脚本（Linux，自动安装并配置 NapCat / QQ 扫码）。国内服务器访问 Gitee 更快。
+原项目上游：[liyangpengs/qq-farm-bot](https://github.com/liyangpengs/qq-farm-bot)。
 
-基于 Node.js 的 QQ 农场自动化工具，提供多账号挂机、农场与好友自动化、独立图鉴与藏品、活动中心、商城、数据分析和 Web 控制面板。当前项目版本为 `20261102`，QQ 与微信游戏协议版本均为 `1.16.1.6_20261028`，两端独立维护版本配置和 TSDK/WASM。
+基于 Node.js 的 QQ 农场自动化工具，提供多账号挂机、农场与好友自动化、独立图鉴与藏品、活动中心、商城、数据分析和 Web 控制面板。当前项目版本为 `20261117`，QQ 游戏协议版本为 `1.18.3.29_20261223`，微信游戏协议版本为 `1.18.3.29_20261223`，两端独立维护版本配置和 TSDK/WASM。
 
 > [!IMPORTANT]
 > 首次启动会创建默认管理员 `admin` / `admin`，Web 面板默认端口为 `3007`。对外部署后请立即修改密码，并避免将未加防护的管理端口直接暴露到公网。
@@ -37,6 +35,8 @@
 
 ### 图鉴
 
+- 农场和牧场可分别在“设置 → 自动控制”开启“自动领取图鉴奖励”，按账号保存，默认开启。农场覆盖普通／超变图鉴，牧场覆盖普通／巨大图鉴。
+- 农场在线时每五分钟检查一次可领等级；领取与手动操作串行，关闭开关会取消尚未发出的自动领奖。结果未知或回读失败会按账号持久保留待核对记录，后续仅在服务端确认这些等级已领取后解除保护，重启不会盲目重领。
 - 在“个人 → 图鉴”中查看作物图鉴和超变图鉴的等级、进度及果实收藏状态
 - 作物图鉴按游戏配置排序展示作物，收藏奖励统一放在详情弹窗中查看
 - 超变图鉴依据 `Illustrated.json` 的 `param` 和 `type` 字段区分黄金果实、活动果实与装扮果实，不依赖果实名或协议奖励分类字段推断
@@ -68,9 +68,12 @@
 - 星砂商店：查看星砂余额和活动商品，执行兑换
 - 节令活动：查看当前节令并领取开放奖励
 - 鹊桥寄情：查看筑桥阶段、领取鹊桥奖励，并向好友赠送鹊羽香囊
+- 以薯换福：领取每日红薯种子、分享铺子、按好友收购价比价出售蜜薯、领取小铺提成并查看收购记录，兑换商店支持填写数量
+- 以薯换福自动任务：每日领种子、分享、自动领取提成，蜜薯成熟后按好友报价从高到低自动售卖（好友收满或停收自动换下一家），比价好友数与间隔可配置
 - 雨落成诗：查看雷雨剩余时间和闪电变异配置，兑换或使用天气瓶，并推进气象研究节点
 - 活动快照请求采用串行和重复请求合并，避免登录或切换账号时占满游戏网关请求队列
-- 青梅酿酒活动已下线，前端不再提供入口；相关协议和实现暂时保留用于兼容
+- 琼酿换万金：领取每日黑布林种子，投入黑布林逐轮酿造紫琼酿，查看报价并分享出售（1.5 倍金豆豆）
+- 琼酿换万金自动任务：每天自动领取黑布林种子；背包有黑布林时自动全选投入，逐轮酿造至第 3 轮并分享后出售
 
 ### Web 控制面板
 
@@ -80,6 +83,8 @@
 - 作物收益分析、策略预览、批量维护作物黑名单
 - 设置页统一管理游戏账号、自动化策略、运行环境、管理员密码和下线提醒
 - 在「系统设置 → 通知设置」中可同时启用多个推送渠道、单独测试各渠道，并设置离线自动清理时间
+- 检测上游新版本：侧栏徽标 + 更新弹窗 + 一键更新（需安装可选的宿主机更新器，见 [docs/updater.md](docs/updater.md)）
+- 「系统设置 → QQ 机器人推送」用 QQ 机器人单聊推送出售、收获、任务、神秘商人等重要动态，带物品图标与好友头像，掉线时可直接在 QQ 里重新登录微信账号
 
 ## 技术栈
 
@@ -107,16 +112,42 @@ corepack enable
 pnpm --version
 ```
 
+### Linux 一键管理（含 NapCat / QQ 扫码）
+
+附带 [qq-farm.sh](qq-farm.sh) 管理脚本，以本仓库原有版本为基础，保留默认版、自动配置版、NapCat 管理、扫码修复和管理员密码重置菜单，适配当前项目的独立会话宿主及内置扫码插件。
+
+```bash
+git clone https://github.com/BUGDey/qq-farm-bot-ll.git qq-farm-bot
+cd qq-farm-bot
+bash qq-farm.sh
+
+# 非交互安装：二选一
+bash qq-farm.sh install source   # 需要 Node.js 20.19+、npm、curl、tar、unzip，及 root 或 sudo
+bash qq-farm.sh install docker   # 需要 Docker + Compose 2，无需宿主安装 Node.js
+```
+
+源码自动配置会安装 LinuxQQ / NapCat Shell、复制仓库内置插件、统一 WebUI 与插件 Token，构建并启动前端、后端和会话宿主。Docker 自动配置通过本项目 Compose 构建三个服务。支持 Linux x86_64 / aarch64；系统依赖使用 apt-get、dnf 或 yum 安装，下载保留原脚本的镜像和归档回退。
+
+启动后访问 `http://<服务器 IP>:3007`（可修改根目录 `.env` 的 `PORT`），首次账号为 `admin` / `admin`。修改密码后，在设置页添加 QQ 账号并扫码。扫码由后端直接调用 NapCat WebUI 和内置插件，无需另装授权服务。
+
+```bash
+bash qq-farm.sh status source       # Docker 部署将 source 换成 docker
+bash qq-farm.sh restart source      # 重启后端，保留游戏连接宿主
+bash qq-farm.sh stop-all source     # 停止整套服务，关闭游戏连接
+bash qq-farm.sh start-all source    # 启动整套服务
+bash qq-farm.sh fix-qq              # 重启 NapCat 与后端，清理卡住的扫码任务
+bash qq-farm.sh reset-admin source  # 生成随机密码，下次登录要求修改
+```
+
+源码配置、安装缓存位于 `runtime/qq-farm-manager/`，不会覆盖仓库的 `napcat/` 插件源码。`start.sh`、`update.sh` 等源码入口会读取自动生成的 `source.env`，确保重启、在线更新后仍使用相同的扫码配置。源码数据默认位于 `core/data/`；Docker 默认绑定到项目上一级的 `data/`，可通过 `FARM_DOCKER_DATA_DIR` 覆盖。切换运行方式前请备份并迁移数据。NapCat WebUI 默认仅绑定宿主机 `127.0.0.1:6099`，扫码从农场面板完成。
+
 ### 源码运行
 
 Windows、Linux 和 macOS 均可使用以下方式：
 
 ```bash
-# GitHub（国外/直连）
-git clone https://github.com/BUGDey/qq-farm-bot-ll.git
-# Gitee（国内更快，二选一）
-# git clone https://gitee.com/bugdey/qq-farm-bot-ll.git
-cd qq-farm-bot-ll
+git clone https://github.com/BUGDey/qq-farm-bot-ll.git qq-farm-bot
+cd qq-farm-bot
 pnpm install
 pnpm dev
 ```
@@ -141,25 +172,52 @@ pnpm dev:core
 ### Linux 后台脚本
 
 ```bash
-# GitHub（国外/直连）
-git clone https://github.com/BUGDey/qq-farm-bot-ll.git
-# Gitee（国内更快，二选一）
-# git clone https://gitee.com/bugdey/qq-farm-bot-ll.git
-cd qq-farm-bot-ll
+git clone https://github.com/BUGDey/qq-farm-bot-ll.git qq-farm-bot
+cd qq-farm-bot
 corepack enable
-bash start.sh
+bash ./start.sh
+
+# 内存不足以运行 vite/tsc 的机器：从独立 dist 分支同步构建产物后启动
+# （--prebuilt 等价于 QQ_FARM_PREBUILT=1，内部映射为 `service-control start --skip-build`）
+bash ./start.sh --prebuilt
+
+# 查看状态与日志
 bash status.sh
+
+# 停止服务
+bash ./stop.sh
 ```
 
 首次启动会安装构建依赖并打包前端、后端和会话宿主。默认只显示当前步骤、进度和耗时。需要查看编译器的完整输出时，在命令后加 `--verbose` 或 `-v`。再次启动可复用现有发布包。如果从旧版单进程脚本迁移，请先在旧版本运行一次原有的 `bash stop.sh`，升级后启动服务并登录账号。从这次登录开始，会话由独立宿主管理。
+
+构建产物（`core/dist`、`web/dist`、`core/client.js`、`packages/session-contract/dist`）已被 `.gitignore` 忽略，不提交到源码分支，而是发布在独立的 `dist` 分支（每次全量构建后强推单个 commit，提交信息中的 `source:` 记录对应的源码 `<sha>`）。能构建的机器在提交源码后执行：
+
+```bash
+node tools/publish-dist.cjs            # 全量构建（自动清空旧产物）→ 校验无残留 → 强推 origin/dist
+node tools/publish-dist.cjs --no-push  # 只生成本地 dist 提交，不推送
+```
+
+部署机或低内存机器不需要编译，从 `dist` 分支同步产物即可：
+
+```bash
+node tools/pull-dist.cjs              # 拉取 origin/dist 并覆盖本地产物（不污染 git 跟踪状态）
+bash ./start.sh --prebuilt            # 产物缺失时会自动先同步 dist 分支
+QQ_FARM_PREBUILT=1 bash update.sh     # 预构建模式更新（面板一键更新同样遵循该环境变量）
+```
+
+`--prebuilt` 等价于 `QQ_FARM_PREBUILT=1`，内部映射为 `service-control start/update --skip-build`：该模式不调用任何编译器，只校验 `web/dist/index.html`、`web/dist/version.json`、`core/client.js`、`core/dist/runtime/runtime-engine.js`、`packages/session-contract/dist/index.js` 是否存在；`start` 时缺失会自动从 `dist` 分支恢复，`update` 时始终先同步一次 `dist` 分支再打包。以预构建模式启动后，后端触发面板在线更新也会携带 `--skip-build`，不会运行 tsc/vite。Docker 镜像构建路径不受影响：`.dockerignore` 仍会排除这些产物，容器内照常自行编译。
+
+前端类型检查已与生产构建拆分，需要单独检查时执行 `pnpm typecheck:web`。
 
 源码部署通过 `bash start.sh` 启动后，可以在「设置 → 系统设置 → 版本更新」检查当前分支，选择「仅拉取代码」或「拉取并更新」。只改页面时，只更新网页；只改服务端时，复用当前网页。两者都已是目标版本时直接结束。第一次从旧版升级时会先记录版本信息。构建期间可以继续使用面板。新版就绪后页面会在当前位置刷新，有未保存的设置时会先提示。
 
 「历史版本与回滚」默认开启备份。关闭后，从下次更新起不再新增可回退版本，已有备份仍可回退或手动删除。QQ、微信客户端版本一致且后端支持当前会话宿主时，可以在线回滚。有配对记录的备份会一起恢复前端，旧备份可单独回退后端。批量清理会保留正在使用的版本和旧页面仍需加载的静态资源。
 
+在线更新与回退（宿主保持游戏连接，后端可接管原会话）：
+
 | 操作 | 命令 | 对在线账号的影响 |
 | --- | --- | --- |
-| 拉取代码并在线更新 | `git pull --ff-only` 后运行 `bash update.sh all`（直接运行 `bash update.sh` 等效） | 先构建候选版本，再替换后端并切换前端。宿主保持连接，后端接回原会话 |
+| 拉取代码并在线更新 | `git pull --ff-only` 后运行 `bash update.sh all`（直接运行 `bash update.sh` 等效） | 先构建候选版本，再替换后端并切换前端。宿主保持连接，后端接回原会话。预构建模式（`QQ_FARM_PREBUILT=1`）下改为同步 `dist` 分支产物，不编译 |
 | 单独更新前端 | `bash update.sh web` | 切换页面入口，并继续提供上一版的静态资源 |
 | 单独更新后端 | `bash update.sh backend` | 管理面板与业务操作短暂停顿，宿主继续发送心跳 |
 | 查看会话状态 | `bash status.sh --json` | 可对照更新前后的 `sessionId`、`heartbeatReplies` 和 `backendInstanceId` |
@@ -172,96 +230,11 @@ bash status.sh
 
 运行数据默认位于 `core/data/`，后端日志为 `core/data/logs/service.log`，宿主日志为 `core/data/session-host/logs/service.log`。发布包保存在 `releases/`，当前版本和进程锁位于 `runtime/`。面板内主动停止账号会关闭该账号的游戏连接。宿主退出或游戏服务器结束会话后，需要按正常流程重新登录。
 
-### 一键管理脚本（Linux，自动配置 NapCat / QQ 扫码）
-
-仓库根目录的 `qq-farm.sh` 是一个面向 Linux 的交互式管理脚本，把源码/Docker 启动与 NapCat、QQ 扫码所需的两项登录配置串成一条命令。需要 Node.js 20+、`npm`、`curl`、`tar`、`unzip`（Docker 相关选项还需要 Docker Compose 与运行中的 Docker）。pnpm 不需要预装：脚本会读项目 `package.json` 里的 `packageManager` 字段，按声明版本把 pnpm 装到 `napcat/tools/pnpm/<版本>/` 下自己用，不碰全局环境；因此 `corepack enable` 不是必需步骤。选项 `3` / `4` 会调用社区安装器用 `apt`/`dnf` 装系统依赖，需要 root 或 sudo 权限（用 root 运行但系统没装 sudo 时，脚本会自动垫一个直通的 `sudo`）。所有 JSON 配置改写都由 Node 完成，因此不需要 `python3`。
-
-```bash
-chmod +x ./qq-farm.sh
-./qq-farm.sh
-```
-
-菜单选项：
-
-| 选项 | 说明 |
-| --- | --- |
-| `1` | 默认版 —— 进入子菜单选「源码后台启动」或「Docker 启动」（只启动农场，不碰 NapCat） |
-| `2` | 自动配置版 —— 进入子菜单选「源码」或「Docker」，自动安装并配置 NapCat 与 qq-miniapp-auth 后再启动 |
-| `5` | NapCat 管理 —— 进入子菜单：启动 / 停止 / 重启 NapCat、修复 QQ 扫码登录 |
-| `6` | 重置管理员密码并打印访问地址、账号与新密码 |
-| `0` | 退出 |
-
-**默认版子菜单**（只管农场，不碰 NapCat）：`1` 源码后台启动、`2` Docker 启动、`3` 停止源码服务、`4` 重启源码服务、`5` 停止 Docker 服务、`6` 重启 Docker 服务、`0` 返回上级。源码启动时源码有改动才重新构建 Web/Core，然后后台运行 `node core/client.js`。
-
-**自动配置版子菜单**：`1` / `2` 分别是源码 / Docker 的「启动 + 全自动安装配置 NapCat」首次流程；`3`–`5` 是整套服务（农场 + 授权服务 + NapCat）在源码模式下的启动 / 停止 / 重启；`6`–`8` 是整套服务在 Docker 模式下的启动 / 停止 / 重启；`0` 返回上级。「整套」的启停会一起处理农场、qq-miniapp-auth 和 NapCat；日常如果只是想启停农场（不动 NapCat），用默认版子菜单即可。农场面板与默认版一样在后台启动，即使 NapCat 的 QQ 登录暂时没就绪，面板也照常可访问。
-
-自动配置版开始安装前，脚本会先做一次环境预检：检查 `curl`、`tar`、`node`（要求 Node.js ≥ 20）、`npm`、`unzip` 是否就绪，CPU 架构是否为 amd64/arm64，磁盘可用空间是否足够；Shell 安装还会检查系统包管理器与 root/sudo 权限，Docker 安装还会检查 Docker 守护进程与 Compose 插件。任一项不满足会一次性列出全部问题并取消安装，处理后再进子菜单重选一次即可。
-
-启动完成后脚本会打印面板地址（本机 IP + 端口，能取到公网 IP 时额外打印一行），首次启动还会打印管理员账号和密码；之后再启动只打印地址，重置密码时再打印账号和新密码。
-
-源码服务的运行判活不只看 `app_linux.pid`：PID 文件可能过期（进程换了 PID、或被别的脚本拉起），此时脚本会按面板端口找出真正在跑 `core/client.js` 的进程、把正确 PID 回写到 `app_linux.pid` 并复用，不会重复拉起撞 `EADDRINUSE`；停止源码服务时同样会按端口兜底清理残留进程。
-
-NapCat 管理子菜单里的「修复 QQ 扫码登录」用于面板一直提示「工作流繁忙」「刷新二维码没反应」的情况：它会读授权服务的 `/api/health` 显示当前是否有登录卡住，然后重启 qq-miniapp-auth（内存里的单例登录工作流随之清空），并让 NapCat 重启登录 worker，之后回面板重新点「刷新二维码」即可。正常情况下不需要手动用它——面板在刷新二维码时会先释放上一个任务再建新任务。
-
-qq-miniapp-auth 是否已启动以 `/api/health` 是否返回 200 为准，不只看 PID 文件：`npm start` 会多套一层 node 子进程，父进程退出后子进程仍可能占着 8787/9010，重复启动会报 `EADDRINUSE`。脚本启动前会先探测健康端点， unhealthy 时清掉本目录下残留的服务进程再启动。若手动重启后仍报端口被占，可先执行 `pkill -f 'qq-miniapp-auth/(bridge|server|start-all)\.js'` 清理，再进自动配置版子菜单或 NapCat 管理里的「修复 QQ 扫码登录」。
-
-**NapCat 版本固定跟随上游 [BUGDey/qq-farm-bot](https://github.com/BUGDey/qq-farm-bot) 的 `v4.18.19`**，可用 `NAPCAT_VERSION` 覆盖。
-
-NapNeko 官方的安装器与发布地址已经失效（`NapNeko/NapCatQQ` 的 release 资产为空、`NapNeko/NapCat-Installer` 仓库 404），所以两条链路改用下面这些仍可用的源：
-
-- **Shell 安装**用社区留档的 [naxida2333/NapCat-Installer](https://github.com/naxida2333/NapCat-Installer)（备用 [jizizr](https://github.com/jizizr/NapCat-Installer)），以 `--docker n --cli n --proxy N --force` 非交互执行，rootless 装到 `~/Napcat`。执行前脚本会做三件事：① 用 `sed` 把 installer 里写死的失效地址改成归档仓库 `XingYunStar/NapCatQQ` 的固定 tag；② 预先下好 `NapCat.Shell.zip`；③ 预先下好 LinuxQQ 安装包并命名为 `QQ.deb`/`QQ.rpm`——installer 检测到同名文件就直接用本地包，从而绕开已失效的 `qqdl.gtimg.cn`。
-- **Docker 安装**直接拉 `mlikiowa/napcat-docker`，拉不动时依次换 `docker.1ms.run`、`docker.xuanyuan.me`、`docker.mybacc.com`、`dytt.online`、`lispy.org`、`docker.m.daocloud.io`、华为云等加速前缀，全部失败才用归档的离线 tar 包 `docker load` 导入并 `docker tag`。
-
-所有 GitHub 下载（NapCat 安装器、`NapCat.Shell.zip`、QQ 包、qq-miniapp-auth 源码、离线镜像 tar）都会走 10 个加速前缀的 fallback 链（`ghfast.top`、`git.yylx.win`、`gh-proxy.com`、`ghfile.geekertao.top`、`gh-proxy.net`、`j.1win.ggff.net`、`ghm.078465.xyz`、`gitproxy.127731.xyz`、`jiashu.1win.eu.org`、`github.tbedu.top`，最后直连），每个地址内部再重试 3 次；可用 `GH_PROXY_INDEX` 指定优先使用的加速站点。下载过程不打印候选地址、不打印 curl 进度条，成功只输出一行落地结果，只有某个源失败时才打印一行 `[WARN] 源不可用，换下一个：<地址>`。
-
-另外三类下载各有一套补充源：
-
-- `api.github.com` 不能套全部加速前缀（多数站点只代理 `github.com`），单独用实测可用的 4 个：`gh-proxy.com`、`gh-proxy.net`、`jiashu.1win.eu.org`、`git.yylx.win`；
-- qq-miniapp-auth 源码有两条出口（`github.com/<repo>/archive/refs/heads/master.tar.gz` 与 `codeload.github.com/<repo>/tar.gz/refs/heads/master`），因为加速站只认前一种形式；NapCat 安装器还额外有一条 jsDelivr 兜底（`cdn.jsdelivr.net/gh/naxida2333/NapCat-Installer@main/script/install.sh`）；
-- npm / pnpm 依赖按 `registry.npmmirror.com` → `registry.npmjs.org` → `mirrors.cloud.tencent.com/npm` → `mirrors.huaweicloud.com/repository/npm` → `registry.yarnpkg.com` 依次尝试；可用 `export NPM_REGISTRIES_OVERRIDE=<源1>,<源2>` 覆盖这张表。
-- 项目声明了 `packageManager: pnpm@10.30.2`。如果系统里 `corepack` 下到的是别的版本（例如 12.x），pnpm 会以 `ERR_PNPM_BAD_PM_VERSION` 直接退出，此时换多少 registry 都没用。脚本因此不用 corepack 的版本协商：先看本地 `napcat/tools/pnpm/<声明版本>/` 有没有，没有就用 `npm install --prefix` 装一份；系统 pnpm 版本正好一致时直接用；最后才退到 `corepack pnpm --pm-on-fail=ignore` 跳过版本校验。
-  - 注意 `npm ci` 不会理会 `--registry`，它严格按 `package-lock.json` 里写死的 `resolved` 地址下载 tarball，所以脚本会先把锁文件里的地址改写成当前源的规范形式（`<registry>/<包名>/-/<包文件名>-<版本>.tgz`）再装；仍失败则该源改用 `npm install` 兜底，全部源都失败时把锁文件还原。
-
-关于 QQ 客户端：**NapCat 不是独立程序，而是注入 QQ 客户端进程的插件**，自身不带 `wrapper.node`，必须由 QQ 主进程加载才能拿到 NTQQ 原生接口，所以只装 `NapCat.Shell.zip` 跑不起来——installer 会用 `dpkg -x` / `rpm2cpio` 把 QQ 解包到 `~/Napcat/opt/QQ`，全程不需要 root 也不需要系统包管理器安装。QQ 安装包默认从 [zydou/QQ-Linux](https://github.com/zydou/QQ-Linux) 的 release 取（先查 API 取最新，失败回退已知 tag），可用 `QQ_PKG_URL` 指定；两者的下载包都缓存在 `napcat/` 下，重装不会重复下载。
-
-NapCat 的安装与配置是**幂等**的：脚本先检查已有安装，已装好就跳过下载与安装器，只做配置和启动。原生模式启动前会清理旧的 QQ 主进程及启动包装进程，排除带 `--type=` 的 Chromium 子进程；先发送 TERM 并等待退出，超时再发送 KILL，仍未退出就取消启动，避免叠加实例。重启时停止失败也不会继续启动，不再仅凭 PID 文件中的进程存活就认定服务正常。
-
-原生模式会把 `<NapCat目录>/cache/qrcode.png` 的绝对路径写入授权服务的 `NAPCAT_QR_IMAGE_PATH`，路径变化时重启授权服务。未登录时 OneBot `3000` 端口可能尚未监听，不能仅凭它判断二维码链路失败；扫码还涉及 WebUI `6099` 的鉴权与二维码文件读取。配置文件路径不代表文件已生成，也不保证授权服务一定选择文件回退路径。
-
-更新后可运行菜单 **5 → 3** 重启 NapCat，再用 `curl -s http://127.0.0.1:8787/api/health` 检查二维码文件状态；仍有卡住的工作流时运行 **5 → 4**。若原生模式的 `6099` 被旧 Docker 容器占用，先在服务器执行 `docker stop qq-farm-napcat` 让出端口，再重启原生 NapCat；无需删除容器。脚本不会自动删除或停止另一种模式的容器。
-
-选项 `3`（源码 + Shell 安装的 NapCat）流程：
-
-1. 若检测到旧版系统级安装（`/opt/QQ/resources/app/app_launcher/napcat`），先备份其 `config/` 到 `napcat/napcat-config-backup.<时间戳>`，再把该 NapCat 目录挪走、把 QQ 的 `package.json` 恢复原样——否则 installer 会弹出「是否彻底删除旧版本」的交互提问，非交互环境下直接退出；
-2. 下载社区留档的 NapCat 安装器并用 `sed` 修正其中已失效的上游地址；
-3. 预置 `NapCat.Shell.zip` 与 `QQ.deb`/`QQ.rpm`（缓存于 `napcat/`），让 installer 跳过自己的下载；
-4. 以 `--docker n --cli n --proxy N --force` 执行 installer：安装依赖 → 解包 QQ 到 `~/Napcat/opt/QQ` → 把 NapCat 注入 `app_launcher/napcat` 并写入 `loadNapCat.js`；
-5. 拉取上游 [qq-miniapp-auth](https://github.com/liyangpengs/qq-miniapp-auth)、安装 `qq-miniapp-openauth` 插件（写入 `config/plugins.json` 并在 `napcat.mjs` 白名单中登记，改动前自动备份 `napcat.mjs.bak.<时间戳>`）；
-6. 把 OneBot HTTP 服务配到 `127.0.0.1:3000`；
-7. 把「NapCat 接口地址」（`napCatEndpoint`，默认 `http://127.0.0.1:8787`）和「接口签名」（`napCatSignature`，即 `API_SIGNING_SECRET`）写入 `core/data/store.json`，省去在「设置 → 系统设置 → 登录设置」里手动填写；
-8. 后台启动 NapCat（`xvfb-run -a ~/Napcat/opt/QQ/qq --no-sandbox`）与 qq-miniapp-auth，最后启动农场源码。
-
-选项 `4`（Docker 安装的 NapCat）流程与 `3` 大致相同，但 NapCat 运行在容器里：脚本直接使用官方镜像 `mlikiowa/napcat-docker:v4.18.19`（不再自建 Dockerfile），容器名 `qq-farm-napcat`，`NAPCAT_UID/GID` 用当前用户，三个具名目录 `napcat/docker/{config,plugins,QQ}` 分别挂到 `/app/napcat/config`、`/app/napcat/plugins`、`/app/.config/QQ`；WebUI 与 OneBot 都只映射到 `127.0.0.1`（`6099` 与 `$ONEBOT_PORT`）。容器内 OneBot 绑定 `0.0.0.0`，并映射到宿主机 `127.0.0.1:$ONEBOT_PORT`（默认 3000）供宿主机上的授权服务访问；容器端口映射用 `127.0.0.1` 是为了不对外暴露。
-
-Docker 模式下，农场容器访问的是宿主机上的 `qq-miniapp-auth`，所以：`docker-compose.yml` 已加 `host.docker.internal:host-gateway`；授权服务在 Docker 模式下监听 `0.0.0.0:8787`（源码模式仍只监听 `127.0.0.1`）；写进农场容器的 `napCatEndpoint` 会自动把回环地址替换成 `http://host.docker.internal:8787`。如需改宿主地址，设 `NAPCAT_HOST_IP`（或 `AUTH_HOST_IP`）。如果之前已经装过且面板报「无法连接 NapCat 接口」，重新运行一次菜单 **2 → 2**（Docker 启动 + 全自动安装配置），它会让 compose 加载新配置、把授权服务改为监听 `0.0.0.0`、并刷新农场容器里的接口地址。
-
-Docker 模式的二维码兜底：NapCat 容器里的二维码写在 `/app/napcat/cache/qrcode.png`，脚本会把这个目录挂到宿主机的 `napcat/docker/cache/`，并把该绝对路径写进授权服务的 `NAPCAT_QR_IMAGE_PATH`（路径变化会重启授权服务使其生效）。未登录阶段 OneBot `3000` 端口可能不监听，此时二维码靠这个文件读取。因此仅看 `3000` 端口判断二维码链路并不准确；可在服务器用 `curl -s http://127.0.0.1:8787/api/health` 查看 `qrFileConfigured` 是否为 `true`。若面板一直「正在获取二维码」，先运行菜单 **5 → 3** 重启 NapCat 让缓存与配置重新加载。
-
-所有配置全自动完成，不再交互询问签名或地址：`API_ENDPOINT`、`API_SECRET`、`ONEBOT_PORT` 都有默认值，可用同名环境变量覆盖；`ONEBOT_TOKEN` 首次运行时自动随机生成。
-
-脚本会把生成的目录放在脚本所在目录：`napcat/`（下载缓存 `NapCat.Shell.zip`、`QQ.deb`、配置、日志、旧版备份）、`qq-miniapp-auth/`（授权服务源码）。配置持久化在 `napcat/manager-config.env`（`API_ENDPOINT`、`API_SECRET`、`ONEBOT_PORT`、`ONEBOT_TOKEN`、`NAPCAT_ROOT`、`NAPCAT_MODE`）。源码后台日志写入 `app_linux.log` / `app_linux.error.log`，进程号记录在 `app_linux.pid`；NapCat 日志与进程号分别是 `napcat/napcat.log` 和 `napcat/napcat.pid`；NapCat 安装器的完整输出在 `napcat/napcat-install.log`。两个生成目录已加入 `.gitignore`，不会污染仓库。
-
-> [!NOTE]
-> 该脚本尚未在真实 Linux 机器上做过一次完整的 QQ 扫码验证。菜单 `3` / `4` 完成后，请打开 `http://127.0.0.1:6099/webui/` 完成一次真实扫码；扫码后「登录设置」里的两项配置已就绪，可直接在农场面板使用 QQ 扫码登录。
-
 ### Docker Compose
 
 ```bash
-# GitHub（国外/直连）
-git clone https://github.com/BUGDey/qq-farm-bot-ll.git
-# Gitee（国内更快，二选一）
-# git clone https://gitee.com/bugdey/qq-farm-bot-ll.git
-cd qq-farm-bot-ll
+git clone https://github.com/BUGDey/qq-farm-bot-ll.git qq-farm-bot
+cd qq-farm-bot
 docker compose up -d --build
 
 # 更新前端与后端，并保留正在运行的会话宿主
@@ -288,7 +261,7 @@ TZ=Asia/Shanghai
 
 Compose 分别运行 `session-host` 和 `qq-farm-bot`，通过 `qq-farm-runtime` 卷共享本地套接字。需要更换宿主镜像时，请安排账号重新登录。
 
-Docker 数据保存在 `qq-farm-data` 和 `qq-farm-logs` 命名卷中。执行 `docker compose down` 不会删除这些卷；不要使用 `docker compose down -v`，除非确认要删除运行数据。
+Docker 业务数据、日志和 NapCat 配置绑定到 `../data/`（可用 `FARM_DOCKER_DATA_DIR` 覆盖），会话宿主运行状态保存在 `qq-farm-runtime` 命名卷中。`docker compose down` 保留这些数据；`down -v` 会删除会话运行卷。迁移目录前请备份。
 
 Compose 使用根目录作为构建上下文，Dockerfile 位于 `core/Dockerfile`。镜像构建阶段固定使用 Node `20.19.6` 和 pnpm `10.30.2`，通过 BuildKit 缓存 pnpm store，并在相互独立的阶段构建 Web、Core 和生产依赖；仅修改一侧源码时可直接复用另一侧缓存。运行阶段只保留生产依赖、编译产物、协议定义、游戏配置和 TSDK WASM。容器内部固定监听 `3007`，根目录 `.env` 中的 `PORT` 只用于宿主机端口映射。
 
@@ -300,9 +273,13 @@ NPM_REGISTRY=https://registry.npmmirror.com/
 
 如需显式指定基础镜像或 pnpm 版本，也可以配置 `NODE_IMAGE` 和 `PNPM_VERSION`。修改构建参数或排查旧缓存问题时请执行 `docker compose build --pull --no-cache`，确保重新拉取基础镜像并安装依赖。
 
+### 面板内更新（可选）
+
+`tools/updater` 提供宿主机侧更新器：定时检查上游新提交并推送 Bark 通知，在面板侧栏显示「新版本」徽标，支持在更新弹窗里一键构建、重启、健康检查与失败回滚。安装与配置见 [docs/updater.md](docs/updater.md)。未安装时面板只提示「尚未检测到宿主机更新器」，其余功能不受影响。
+
 ### 二进制发布版
 
-可从 [GitHub Releases](https://github.com/BUGDey/qq-farm-bot-ll/releases) 或 [Gitee 发行版](https://gitee.com/bugdey/qq-farm-bot-ll/releases) 下载对应平台文件，也可以自行构建：
+可从 [Releases](https://github.com/BUGDey/qq-farm-bot-ll/releases) 下载对应平台文件，也可以自行构建：
 
 ```bash
 pnpm install
@@ -322,14 +299,14 @@ chmod +x ./qq-farm-bot
 
 1. 打开 Web 面板，使用 `admin` / `admin` 登录。
 2. 进入“设置 → 系统设置”修改管理员密码。
-3. 如需使用 QQ 扫码登录，Linux 下可直接运行 `./qq-farm.sh` 并选 `3`（源码）或 `4`（Docker），脚本会自动安装/配置 NapCat、[qq-miniapp-auth](https://github.com/liyangpengs/qq-miniapp-auth) 及两项登录配置；手动部署时需在“设置 → 系统设置 → 登录设置”开启 QQ 扫码登录，并填写 NapCat 接口地址和接口签名。
+3. 如需 QQ 扫码登录，运行 `bash qq-farm.sh` 选择自动配置版，或用 Compose 的 `napcat` profile 启动内置服务。管理脚本会配置插件、Token 和登录设置。
 4. 在设置页添加游戏账号，可使用有效 Code、微信扫码或 QQ扫码登录。
 5. 为账号配置种植、自动化和好友策略，并按需设置实例级下线提醒。
 6. 启动账号，在概览页确认连接状态、农场数据和实时日志。
 
-Code 具有时效性；登录失败时应先重新获取 Code 或重新扫码。QQ 客户端被挤下线后，官方“重新登录”会签发新的 Code；可启动 QQFarmCodeHelper 的标准获取模式并开启自动同步，再点击官方“重新登录”，Helper 会更新匹配账号的 Code 并重新启动远程账号。协议监听模式只落盘抓包，永远不会自动上传 Code。
+Code 具有时效性；登录失败时应先重新获取 Code 或重新扫码。会话已经建立、之后被外侧拆除（`ws_close` 这类 `phase=online` 的掉线）时，主进程会先用原 Code 把该账号重启一次，试一次仍不通才发下线提醒交人工；心跳判死（`heartbeat_timeout`）、握手阶段就被拒（`400`）和被其他终端踢下线不会自动重试，同一个 Code 十分钟内的重试上限是一次。QQ 客户端被挤下线后，官方“重新登录”会签发新的 Code；可启动 QQFarmCodeHelper 的标准获取模式并开启自动同步，再点击官方“重新登录”，Helper 会更新匹配账号的 Code 并重新启动远程账号。协议监听模式只落盘抓包，永远不会自动上传 Code。
 
-QQ 扫码登录依赖外部 [qq-miniapp-auth](https://github.com/liyangpengs/qq-miniapp-auth) 服务。登录设置中的 NapCat 接口地址需填写该服务的可访问地址，NapCat 接口签名需与其 `API_SIGNING_SECRET` 配置一致；两者会保存在本机数据目录中，由后端调用外部服务时读取。QQ 扫码登录默认关闭，开启前必须同时配置接口地址和签名。上文的一键脚本 `qq-farm.sh` 选项 `3` / `4` 会自动写入这两项并开启 QQ 扫码登录。
+QQ 扫码由项目内置后端和 `napcat/plugins/qq-miniapp-openauth` 插件共同提供。Compose 设置 `COMPOSE_PROFILES=napcat`、`NAPCAT_LOGIN_ENABLED=true` 后即可启动配套 NapCat，Token 通过共享文件自动生成；源码版由 `qq-farm.sh install source` 配置本机地址和 Token 文件。自动配置会更新登录设置，避免继续访问旧授权服务的地址。
 
 ## 配置说明
 
@@ -403,7 +380,7 @@ QQ 扫码登录依赖外部 [qq-miniapp-auth](https://github.com/liyangpengs/qq-
 ## 项目结构
 
 ```text
-qq-farm-bot-ll/
+qq-farm-bot/
 ├── core/                  # Node.js 后端、账号 Worker 与协议实现
 │   ├── src/
 │   │   ├── controllers/   # Web API 与鉴权路由
@@ -423,11 +400,6 @@ qq-farm-bot-ll/
 ├── docs/                  # 项目专题文档
 ├── packages/session-contract/ # 本地通信、运行路径与进程锁
 ├── tools/                 # 发布控制、配置下载、图片下载与协议分析工具
-├── qq-farm.sh             # Linux 一键管理脚本（自动配置 NapCat / QQ 扫码）
-├── start.sh               # Linux 源码后台启动脚本
-├── stop.sh                # Linux 服务停止脚本
-├── napcat/                # 由 qq-farm.sh 生成：NapCat 安装与配置（不入库）
-├── qq-miniapp-auth/       # 由 qq-farm.sh 生成：QQ 扫码授权服务（不入库）
 ├── docker-compose.yml
 ├── pnpm-workspace.yaml
 └── package.json
@@ -448,6 +420,9 @@ qq-farm-bot-ll/
 | `pnpm -C web build:analyze` | 构建 Web 并生成 bundle 分析报告 |
 | `pnpm build:core` | 编译后端 TypeScript |
 | `pnpm build` | 构建前端和后端，复用本机已编译的文件 |
+| `node tools/publish-dist.cjs` | 全量构建并发布产物到独立 `dist` 分支（要求源码工作区干净） |
+| `node tools/pull-dist.cjs` | 从 `dist` 分支同步构建产物到本地工作区（低内存/部署机用） |
+| `bash tools/setup-github-proxy.sh` | 为当前仓库配置国内 GitHub 镜像拉取，自动探测可用镜像，不影响推送地址 |
 | `pnpm package:release` | 构建四个平台的独立二进制文件 |
 | `pnpm -C core test` | 编译 Core 并运行抓包协议、活动和请求并发测试 |
 
@@ -482,16 +457,21 @@ pnpm -C core exec tsx ../tools/audit-capture-compatibility.js <capture-dir>
 
 专题说明统一收录在 [`docs/`](docs/README.md)：
 
+- [版本更新 SOP](docs/version-update-sop.md)
+- [新活动自研手册](docs/new-activity-playbook.md)
 - [工具脚本](docs/tools.md)
 - [网络并发模型](docs/network-concurrency.md)
 - [TSDK Node.js 运行约定](docs/tsdk-runtime.md)
 - [配置存储、迁移与缓存](docs/config-storage.md)
 - [2026-10-22 游戏版本与资源对齐](docs/game-update-20261022.md)
+- [图鉴、变异宝典与藏品](docs/collections-20261101.md)
 - [雨落成诗活动协议与实现](docs/weather-activity.md)
+- [以薯换福命令号、状态槽与自动任务](docs/yishuhuanfu-20261125.md)
+- [口令码兑换协议与实现](docs/giftcode-20261201.md)
 - [神秘商人、游戏商城与购买协议](docs/shop-protocols.md)
 - [好友宠物缓存与每日同步](docs/friend-pet-cache.md)
 - [个人页宠物协议](docs/pet-protocols.md)
-- [图鉴、变异宝典与藏品](docs/collections-20261101.md)
+- [QQ 机器人单聊推送](docs/qq-bot-push.md)
 
 ## 免责声明
 

@@ -8,6 +8,9 @@ import { mountQixiActivityRoutes } from './qixi-routes';
 import { mountStellarActivityRoutes } from './stellar-routes';
 import { mountWeatherActivityRoutes } from './weather-routes';
 import { mountPetDiaryRoutes } from './pet-diary-routes';
+import { mountTravelActivityRoutes } from './travel-routes';
+import { mountYishuHuanfuActivityRoutes } from './yishuhuanfu-routes';
+import { mountWinterWishActivityRoutes } from './winter-wish-routes';
 
 function mountActivityCenterRoutes(app: Application, ctx: AdminContext): void {
     const routes = createActivityRouteContext(app, ctx);
@@ -18,6 +21,9 @@ function mountActivityCenterRoutes(app: Application, ctx: AdminContext): void {
     mountCharityActivityRoutes(routes);
     mountWeatherActivityRoutes(routes);
     mountPetDiaryRoutes(routes);
+    mountTravelActivityRoutes(routes);
+    mountYishuHuanfuActivityRoutes(routes);
+    mountWinterWishActivityRoutes(routes);
 }
 
 module.exports = { mountActivityCenterRoutes };

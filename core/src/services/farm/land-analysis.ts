@@ -9,6 +9,7 @@ const {
     getPlantExp,
     getPlantById,
     getSeedImageBySeedId,
+    getPlantPhaseImage,
     getPlantGrowTime,
     getPlantGrowPhases,
     getItemById,
@@ -16,7 +17,7 @@ const {
     getMutantEffectsByIds,
     getMutantDisplayPlantId,
 } = require('../../config/gameConfig');
-const { toNum, toTimeSec, getServerTimeSec, log, logWarn } = require('../../utils/utils');
+const { toNum, toTimeSec, getServerTimeSec, log, logWarn, logDebug } = require('../../utils/utils');
 
 const MATURE_PHASE_RECORD_ID = 19;
 const { buildLandUpgradeDetail } = require('./land-upgrade');
@@ -121,8 +122,20 @@ function getPlantCollectionMutations(plant: any, currentPhase: any): any[] {
 // 乌云必须以 interaction_uses / interaction_targets 的实时记录为准；field_40={8,1} 只是清理后仍保留的历史。
 const OWNER_CLEANABLE_INTERACTION_ITEM_IDS = new Set(['301101', '301102', '5006']);
 
-// 5005 青蛙是农场级事件，不绑定某一块土地；清理时通过 FarmingRequest.field 5 发送。
-const OWNER_CLEANABLE_FARM_SOCIAL_EVENT_ITEM_IDS = new Set(['5005']);
+// 农场级事件（青蛙、烟花桶、小兔子、发疯大葱等）不绑定某一块土地；
+// 它们出现在 AllLandsReply.social_events 里，清理时通过 FarmingRequest.field 5 发送。
+// 2026-12-05 抓包证实：小兔子 6011 同样走这条通道（social_events.item_id=6011，
+// 农场主点击后 FarmingRequest.social_event_item_ids=[6011]）。
+// 判定改为跟随物品表：type=23、可使用、且没有 interaction_type（地块级道具才有该字段）。
+function isOwnerCleanableFarmSocialItem(itemId: string): boolean {
+    const info = getItemById(Number(itemId));
+    if (!info) return false;
+    if (Number(info.type) !== 23 || Number(info.can_use) <= 0) return false;
+    const interactionType = String(info.interaction_type || '').trim();
+    if (interactionType) return false;
+    const text = `${String(info.desc || '')} ${String(info.effectDesc || '')}`;
+    return /放置|放出/.test(text);
+}
 
 const QIXI_DEW_ITEM_ID = '301103';
 const QIXI_MUTANT_CONFIG_ID = '13';
@@ -160,7 +173,7 @@ function getCleanableFarmSocialEventItemIds(eventsOrReply: any): number[] {
         : (Array.isArray(eventsOrReply?.social_events) ? eventsOrReply.social_events : []);
     return [...new Set(events
         .map((event: any) => normalizePositiveId(event?.item_id))
-        .filter((itemId: string) => OWNER_CLEANABLE_FARM_SOCIAL_EVENT_ITEM_IDS.has(itemId))
+        .filter((itemId: string) => isOwnerCleanableFarmSocialItem(itemId))
         .map((itemId: string) => Number(itemId)))];
 }
 
@@ -178,7 +191,8 @@ function buildFarmSocialEventDetails(eventsOrReply: any): any[] {
             activityId: metadata.activityId,
             visitorGid: normalizePositiveId(event?.visitor_gid),
             occurredAt: int64String(event?.timestamp),
-            cleanable: OWNER_CLEANABLE_FARM_SOCIAL_EVENT_ITEM_IDS.has(itemId),
+            expiresAt: int64String(event?.expire_time),
+            cleanable: isOwnerCleanableFarmSocialItem(itemId),
         };
     }).filter(Boolean);
 }
@@ -399,6 +413,9 @@ function buildLandDetail(land: any, options: { friendMode?: boolean; landsMap?: 
         plantName,
         seedId,
         seedImage: seedId > 0 ? getSeedImageBySeedId(seedId) : '',
+        // 作物当前阶段的官方贴图（plant_images/Crop_*）：变异形态查不到时回退到原作物。
+        plantImage: getPlantPhaseImage(displayPlantId, toNum(currentPhase.image_phase) || phaseVal)
+            || getPlantPhaseImage(plantId, toNum(currentPhase.image_phase) || phaseVal),
         phaseName: currentPhase.phaseName || PHASE_NAMES[phaseVal] || '',
         currentSeason,
         totalSeason,
@@ -1054,7 +1071,7 @@ function classifyHarvestedLandsByMap(landIds: number[], landsMap: Map<number, an
         });
     }
     if (landIds.length > 0) {
-        log('农场', `收后分类 ${landIds.length} 块: 铲${removable.length}/长${growing.length}/未知${unknown.length}`, {
+        const meta = {
             module: 'farm',
             event: '收获后状态分类',
             result: 'ok',
@@ -1062,7 +1079,22 @@ function classifyHarvestedLandsByMap(landIds: number[], landsMap: Map<number, an
             growing: [...growing],
             unknown: [...unknown],
             details,
-        });
+        };
+        // 全部可判定的常规收获不值得逐条留痕：这类日志每条近百个字段，
+        // 收获一多就把日志撑满，真正异常的「有地块状态不明」反而被埋掉。
+        // 有未知地块时保留完整明细，并按「块数+未知数」折叠，避免同一批反复刷。
+        if (unknown.length === 0) {
+            logDebug('农场', `收后分类 ${landIds.length} 块: 铲${removable.length}/长${growing.length}/未知0`, meta);
+        } else {
+            log('农场', `收后分类 ${landIds.length} 块: 铲${removable.length}/长${growing.length}/未知${unknown.length}`, {
+                ...meta,
+                result: 'partial',
+                throttle: {
+                    key: `harvest_classify:${landIds.length}:${removable.length}:${unknown.length}`,
+                    windowMs: 10 * 60 * 1000,
+                },
+            });
+        }
     }
     return { removable, growing, unknown };
 }
@@ -1095,10 +1127,19 @@ async function resolveRemovableHarvestedLands(harvestedLandIds: number[], harves
             growing.push(...secondPass.growing);
             unknown = secondPass.unknown;
         } catch (e: any) {
+            // 这条以前只留 e.message，出现「Cannot read properties of undefined (reading 'encode')」
+            // 时完全不知道是哪一行的哪个类型没注册。补上前几行调用栈，同时按错误内容折叠：
+            // 同一个错误一小时只留一条，后面补「同类另有 N 条」，既能看到频次又不刷屏。
+            const stackHead = typeof e?.stack === 'string'
+                ? e.stack.split('\n').map((s: string) => s.trim()).filter(Boolean).slice(0, 3).join(' | ')
+                : '';
             logWarn('农场', `收后状态补拉失败: ${e.message}`, {
                 module: 'farm',
                 event: '收获后状态补拉',
                 result: 'error',
+                errorName: e?.name || '',
+                errorStack: stackHead,
+                throttle: { key: `harvest_repull_fail:${e?.message || 'unknown'}`, windowMs: 60 * 60 * 1000 },
             });
         }
     }
@@ -1106,11 +1147,13 @@ async function resolveRemovableHarvestedLands(harvestedLandIds: number[], harves
     if (unknown.length > 0) {
         // 收获响应可能省略 2x2 主地块，或全量土地响应暂时不完整；
         // 把未知状态当成枯死会误铲仍在生长/进入下一季的合种作物。
+        // 同一组未知地块会被反复观察到，按地块集合折叠，避免每轮重打。
         logWarn('农场', `收后仍有 ${unknown.length} 块土地状态未知，已跳过铲除 (${unknown.join(',')})`, {
             module: 'farm',
             event: '收获后状态补拉',
             result: 'skip_unknown',
             landIds: unknown,
+            throttle: { key: `harvest_unknown:${unknown.join('-')}`, windowMs: 10 * 60 * 1000 },
         });
         fallbackRemoved = unknown.length;
     }
@@ -1131,6 +1174,7 @@ module.exports = {
     getPlantInteractionEffects,
     hasOwnerCleanableInteraction,
     getCleanableFarmSocialEventItemIds,
+    isOwnerCleanableFarmSocialItem,
     buildFarmSocialEventDetails,
     buildLandDetail,
     getOrganicFertilizerTargetsFromLands,

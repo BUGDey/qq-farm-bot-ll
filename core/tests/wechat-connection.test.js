@@ -14,10 +14,15 @@ test('QQ and WeChat versions can be configured independently', () => {
     try {
         CONFIG.clientVersion = '';
         CONFIG.wxClientVersion = '';
-        assert.equal(DEFAULT_WX_CLIENT_VERSION, '1.15.1.4_20261001');
-        for (const platform of ['qq', 'wx', 'wechat']) {
+        assert.equal(DEFAULT_CLIENT_VERSION, '1.19.0.8_20261228');
+        assert.equal(DEFAULT_WX_CLIENT_VERSION, '1.19.0.8_20261228');
+        for (const platform of ['qq']) {
             CONFIG.platform = platform;
             assert.equal(getClientVersion(), DEFAULT_CLIENT_VERSION);
+        }
+        for (const platform of ['wx', 'wechat']) {
+            CONFIG.platform = platform;
+            assert.equal(getClientVersion(), DEFAULT_WX_CLIENT_VERSION);
         }
         CONFIG.clientVersion = 'custom-version';
         CONFIG.platform = 'wx';
@@ -38,10 +43,11 @@ test('decoded WeChat login uses configured device fields and does not invent a l
     try {
         CONFIG.platform = 'wx';
         CONFIG.clientVersion = DEFAULT_CLIENT_VERSION;
+        CONFIG.wxClientVersion = DEFAULT_WX_CLIENT_VERSION;
         CONFIG.deviceInfo = { sysSoftware: 'Windows test', network: 'wifi', memory: '8192', deviceId: 'test-device' };
         const decode = () => types.PlayerLoginRequest.toObject(types.PlayerLoginRequest.decode(buildLoginBody()), { longs: String });
         const wx = decode();
-        assert.deepEqual(wx.device_info, { client_version: DEFAULT_CLIENT_VERSION, sys_software: 'Windows test', network: 'wifi', memory: '8192', device_id: 'test-device' });
+        assert.deepEqual(wx.device_info, { client_version: DEFAULT_WX_CLIENT_VERSION, sys_software: 'Windows test', network: 'wifi', memory: '8192', device_id: 'test-device' });
         assert.equal(wx.share_key, '');
         assert.equal(wx.game_scene_id, 1);
         assert.deepEqual(Object.keys(wx.report_data).sort(), ['minigame_channel', 'minigame_platid']);
@@ -224,7 +230,7 @@ test('session summaries retain heartbeat outcomes and isolate a late completion 
         }) },
         '../services/ace': { stopAceRuntime() {}, getAceDiagnostics: () => ({ replies: 7 }) },
         './crypto-wasm': { getDiagnostics: () => ({ ready: true }) },
-        './utils': { toLong: Number, toNum: Number, log: (...args) => logs.push(args), logWarn() {}, syncServerTime() {} },
+        './utils': { toLong: Number, toNum: Number, log: (...args) => logs.push(args), logWarn: (...args) => logs.push(args), syncServerTime() {} },
     };
     const sandbox = {
         require: name => overrides[name] || realRequire(name), module: { exports: {} }, exports: {},
@@ -257,6 +263,9 @@ test('session summaries retain heartbeat outcomes and isolate a late completion 
     await heartbeat();
     assert.deepEqual(counts(), { attempts: 3, replies: 2, failures: 1 });
     assert.equal(network.snapshot().heartbeatMissCount, 0);
+    const recovered = logs.find(([, , meta]) => meta?.event === 'heartbeat_recovered');
+    assert.equal(recovered?.[2]?.misses, 1);
+    assert.ok(recovered?.[1]?.includes('连续 1/5 次未响应后重新收到回包'), recovered?.[1]);
     let finish;
     network.setSender(() => new Promise(resolve => { finish = resolve; }));
     const pending = heartbeat();
@@ -320,3 +329,4 @@ test('kickout and close snapshots preserve diagnostics before cleanup', async ()
     assert.ok(closed.diagnostics.connectionAgeMs >= 1000);
     assert.equal(destroyed, true);
 });
+

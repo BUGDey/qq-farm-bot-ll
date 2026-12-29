@@ -13,6 +13,7 @@ import { storeToRefs } from 'pinia'
 import { computed, ref, watch } from 'vue'
 import { getApiErrorMessage } from '@/api'
 import CareerHarvestSteal from '@/components/CareerHarvestSteal.vue'
+import CloseFriendPanel from '@/components/CloseFriendPanel.vue'
 import ConfirmModal from '@/components/ConfirmModal.vue'
 import LandCard from '@/components/LandCard.vue'
 import PageTabs from '@/components/PageTabs.vue'
@@ -142,6 +143,7 @@ const TABS = [
   { key: 'friends', label: '好友列表', icon: 'i-carbon-user-multiple' },
   { key: 'blacklist', label: '好友黑名单', icon: 'i-carbon-rule-cancelled' },
   { key: 'visitors', label: '最近访客', icon: 'i-carbon-recently-viewed' },
+  { key: 'closefriends', label: '密友', icon: 'i-carbon-friendship' },
 ] as const
 
 type TabKey = typeof TABS[number]['key']
@@ -483,6 +485,9 @@ function requestUseFarmInteractionItem(friend: any) {
     const result = await friendStore.useFarmInteractionItem(accountId, key, item.itemId)
     if (!result)
       throw new Error(interactionUseError.value || `${item.name}使用失败`)
+    // 服务端业务拒绝（例如好友农场同类道具已达同时在场上限）仍是 HTTP 200，必须看 successCount。
+    if (Number(result.successCount) <= 0)
+      throw new Error(result.message || `${item.name}使用失败`)
     toast.success(result.message || `已在${name}的农场使用${item.name}`)
     return result
   })
@@ -566,6 +571,8 @@ async function handleOp(friendId: string, type: string, e: Event) {
     steal: '偷取',
     farming: '一键务农',
     bad: '捣乱',
+    helpHarvest: '帮收',
+    helpPlant: '帮种',
   }
 
   if (type === 'bad') {
@@ -576,7 +583,10 @@ async function handleOp(friendId: string, type: string, e: Event) {
     })
   }
   else {
-    confirmAction(`确定对好友执行${opNames[type] || type}操作吗?`, async () => {
+    const confirmText = type === 'helpPlant'
+      ? '确定对该密友执行帮种吗？\n帮种会消耗自己背包里的种子。'
+      : `确定对好友执行${opNames[type] || type}操作吗?`
+    confirmAction(confirmText, async () => {
       const result = await friendStore.operate(currentAccountId.value!, friendId, type)
       if (result?.ok) {
         toast.success(result.message || `${opNames[type] || type}完成`)
@@ -675,6 +685,34 @@ function getFriendLevel(friend: any) {
   if (!Number.isFinite(level) || level <= 0)
     return 0
   return level
+}
+
+function getCloseFriendLevel(friend: any) {
+  const level = Number(friend?.closeFriendLevel ?? friend?.closeFriend?.relationLevel ?? 0)
+  if (!Number.isFinite(level) || level <= 0)
+    return 0
+  return Math.trunc(level)
+}
+
+function closeFriendTitle(friend: any) {
+  const level = getCloseFriendLevel(friend)
+  const relation = String(friend?.closeFriendTypeName || '').trim()
+  const remark = String(friend?.closeFriendRemark || '').trim()
+  return `密友${relation ? `（${remark || relation}）` : ''} ${level} 级`
+}
+
+function closeFriendHelpDisabled(friend: any, kind: 'helpHarvest' | 'helpPlant') {
+  const setting = friend?.closeFriendPrivilegeSetting || friend?.closeFriend?.privilegeSetting
+  if (kind === 'helpHarvest') {
+    return setting?.disableHelpHarvest === true || friend?.closeFriendCanHelpHarvest === false
+  }
+  return setting?.disableHelpPlant === true || friend?.closeFriendCanHelpPlant === false
+}
+
+function closeFriendHelpDisabledTitle(friend: any, kind: 'helpHarvest' | 'helpPlant') {
+  return closeFriendHelpDisabled(friend, kind)
+    ? `对方已关闭${kind === 'helpHarvest' ? '帮收' : '帮种'}权限`
+    : ''
 }
 
 function getFriendGold(friend: any) {
@@ -922,11 +960,12 @@ async function handleBatchAddKnownFriendGids() {
       </NTab>
     </PageTabs>
 
-    <div class="page-toolbar panel-sticky panel-sticky--page">
+    <!-- 密友页签自带概览条与刷新按钮，这里不再渲染空操作栏，否则页签和内容之间会留出整行空白。 -->
+    <div v-if="activeTab !== 'closefriends'" class="page-toolbar panel-sticky panel-sticky--page">
       <span class="text-sm text-gray-500">
         <template v-if="activeTab === 'friends'">共 {{ filteredFriends.length }}/{{ friends.length }} 名好友</template>
         <template v-else-if="activeTab === 'blacklist'">共 {{ blacklist.length }} 人</template>
-        <template v-else>共 {{ filteredInteractRecords.length }}/{{ interactRecords.length }} 条记录</template>
+        <template v-else-if="activeTab === 'visitors'">共 {{ filteredInteractRecords.length }}/{{ interactRecords.length }} 条记录</template>
       </span>
       <div v-if="activeTab === 'friends'" class="page-toolbar__actions friends-toolbar">
         <BaseInput
@@ -1074,6 +1113,13 @@ async function handleBatchAddKnownFriendGids() {
                 </div>
                 <div class="friend-tags">
                   <span v-if="getFriendLevel(friend) > 0" class="f-tag f-tag--level">Lv.{{ getFriendLevel(friend) }}</span>
+                  <span
+                    v-if="getCloseFriendLevel(friend) > 0"
+                    class="f-tag f-tag--close-friend"
+                    :title="closeFriendTitle(friend)"
+                  >
+                    <span class="i-carbon-favorite" />密友 Lv.{{ getCloseFriendLevel(friend) }}
+                  </span>
                   <span class="f-tag" :class="`f-tag--pet-${friendPetBadge(friend).state}`" :title="friendPetBadge(friend).title">
                     <img v-if="friendPetBadge(friend).image" :src="friendPetBadge(friend).image" alt="" loading="lazy">
                     <span v-else class="i-carbon-dog-walker" />
@@ -1106,6 +1152,32 @@ async function handleBatchAddKnownFriendGids() {
                   </template>
                   务农
                 </NButton>
+                <template v-if="getCloseFriendLevel(friend) >= 4">
+                  <NButton
+                    size="small"
+                    secondary
+                    :disabled="closeFriendHelpDisabled(friend, 'helpHarvest')"
+                    :title="closeFriendHelpDisabledTitle(friend, 'helpHarvest') || '帮密友收获成熟作物'"
+                    @click="handleOp(friend.gid, 'helpHarvest', $event)"
+                  >
+                    <template #icon>
+                      <span class="i-carbon-wheat" />
+                    </template>
+                    帮收
+                  </NButton>
+                  <NButton
+                    size="small"
+                    secondary
+                    :disabled="closeFriendHelpDisabled(friend, 'helpPlant')"
+                    :title="closeFriendHelpDisabledTitle(friend, 'helpPlant') || '帮密友空地播种（消耗自己背包种子）'"
+                    @click="handleOp(friend.gid, 'helpPlant', $event)"
+                  >
+                    <template #icon>
+                      <span class="i-carbon-sprout" />
+                    </template>
+                    帮种
+                  </NButton>
+                </template>
                 <NButton size="small" secondary @click="handleOp(friend.gid, 'bad', $event)">
                   <template #icon>
                     <span class="i-carbon-debug" />
@@ -1400,6 +1472,10 @@ async function handleBatchAddKnownFriendGids() {
           </div>
         </div>
       </div>
+
+      <div v-else-if="activeTab === 'closefriends'" class="space-y-4">
+        <CloseFriendPanel />
+      </div>
     </template>
 
     <ConfirmModal
@@ -1517,6 +1593,8 @@ async function handleBatchAddKnownFriendGids() {
 }
 
 .friend-card.is-expanded {
+  border-color: var(--ui-border);
+
   border-color: color-mix(in srgb, var(--ui-primary) 32%, var(--ui-border));
 }
 
@@ -1531,10 +1609,14 @@ async function handleBatchAddKnownFriendGids() {
 }
 
 .friend-row:hover {
+  background: var(--ui-surface-soft);
+
   background: color-mix(in srgb, var(--ui-surface-soft) 60%, transparent);
 }
 
 .friend-row:focus-visible {
+  outline: 2px solid var(--ui-primary);
+
   outline: 2px solid color-mix(in srgb, var(--ui-primary) 55%, transparent);
   outline-offset: -2px;
 }
@@ -1628,6 +1710,12 @@ async function handleBatchAddKnownFriendGids() {
   font-weight: var(--fw-600);
 }
 
+.f-tag--close-friend {
+  color: var(--ui-violet);
+  background: var(--ui-violet-soft);
+  font-weight: var(--fw-600);
+}
+
 .f-tag--pet-unknown {
   color: var(--ui-subtle);
   background: transparent;
@@ -1679,6 +1767,8 @@ async function handleBatchAddKnownFriendGids() {
 
 .friend-actions {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   align-items: center;
   gap: 6px;
 }
@@ -1697,6 +1787,8 @@ async function handleBatchAddKnownFriendGids() {
 .friend-lands {
   padding: 16px;
   border-top: 1px solid var(--ui-border);
+  background: var(--ui-surface-soft);
+
   background: color-mix(in srgb, var(--ui-surface-soft) 55%, transparent);
 }
 

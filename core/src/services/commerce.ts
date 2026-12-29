@@ -4,6 +4,7 @@ const { getItemById, getItemImageById, getShopGoodsById } = require('../config/g
 const { getServerTimeSec, toNum } = require('../utils/utils');
 const mallService = require('./mall');
 const mysteryShopService = require('./mystery-shop');
+const rareShopService = require('./rare-shop');
 
 let purchaseTail: Promise<void> = Promise.resolve();
 
@@ -309,6 +310,96 @@ async function purchaseProps(goodsIdInput: unknown, countInput: unknown, expecte
     });
 }
 
+// 商店 shop_id=8 是游戏内「稀有」页签：4 格轮换种子，看广告可免费刷新一架。
+async function getRareShop(): Promise<any> {
+    const info = await rareShopService.getShopInfo();
+    const currencyIds = Array.from(new Set<number>(info.goods
+        .map((goods: any) => Math.max(0, toNum(goods.priceId)))
+        .filter((id: number) => id > 0)));
+    const balances = await currencyBalances(currencyIds);
+    return {
+        shopId: rareShopService.RARE_SHOP_ID,
+        serverTime: getServerTimeSec() * 1000,
+        nextRefreshTime: Math.max(0, info.nextRefreshTime) * 1000,
+        adUnitId: info.adUnitId,
+        adRemaining: Math.max(0, info.adRemaining),
+        currencies: currencyIds.map(id => ({ ...itemDto({ id, count: balances[String(id)] || 0 }), balanceKnown: Object.hasOwn(balances, String(id)) })),
+        refreshOptions: info.refreshOptions,
+        goods: info.goods.map((goods: any) => {
+            // 每次购买固定获得 1 颗种子；item_count 是剩余可买颗数，bought_count 是限购总颗数。
+            const reward = itemDto({ id: goods.itemId, count: 1 });
+            const price = {
+                ...itemDto({ id: goods.priceId, count: goods.price }),
+                balance: Object.hasOwn(balances, String(goods.priceId)) ? balances[String(goods.priceId)] : null,
+            };
+            const remaining = Math.max(0, toNum(goods.remaining));
+            const totalLimit = Math.max(0, toNum(goods.totalLimit)) || remaining;
+            const boughtCount = Math.max(0, totalLimit - remaining);
+            const valid = reward.id > 0 && goods.priceId > 0 && Number.isSafeInteger(goods.price) && goods.price >= 0;
+            const status = !valid ? 'unavailable'
+                : remaining <= 0 ? 'soldout'
+                    : price.balance !== null && price.balance < goods.price ? 'insufficient' : 'available';
+            const discount = String(goods.discount || '').trim();
+            const discountNumber = Number(discount);
+            return {
+                index: goods.index,
+                reward,
+                price,
+                remaining,
+                totalLimit,
+                boughtCount,
+                discountText: Number.isFinite(discountNumber) && discountNumber > 0 && discountNumber < 10 ? `${discountNumber}折` : '',
+                isDiscounted: Number.isFinite(discountNumber) && discountNumber > 0 && discountNumber < 10,
+                status,
+                available: status === 'available',
+                affordable: price.balance === null ? null : price.balance >= goods.price,
+            };
+        }),
+    };
+}
+
+async function refreshRareShop(): Promise<any> {
+    await rareShopService.refreshWithAd();
+    return getRareShop();
+}
+
+async function purchaseRareShop(indexInput: unknown, countInput: unknown, expected?: any): Promise<any> {
+    const index = positiveInteger(indexInput, 'INVALID_RARE_SHOP_SLOT', 'index');
+    const count = positiveInteger(countInput, 'INVALID_RARE_SHOP_COUNT', 'count');
+    if (count > 999) throw businessError('INVALID_RARE_SHOP_COUNT', '购买数量超过上限');
+
+    return serializePurchase(async () => {
+        const before = await getRareShop();
+        const slot = before.goods.find((entry: any) => entry.index === index);
+        if (!slot) throw businessError('RARE_SHOP_SLOT_STALE', '货架已变化，请刷新后重试');
+        if (!slot.available) throw businessError('RARE_SHOP_SLOT_UNAVAILABLE', slot.reward.name ? '该稀有种子信息不完整' : '稀有种子信息不完整');
+        if (slot.remaining <= 0) throw businessError('RARE_SHOP_SOLD_OUT', '该稀有种子已售罄');
+        if (count > slot.remaining) throw businessError('RARE_SHOP_LIMIT_EXCEEDED', `该稀有种子仅剩 ${slot.remaining} 颗`);
+        if (slot.price.balance === null) throw businessError('RARE_SHOP_BALANCE_UNAVAILABLE', '货币余额未确认，请刷新后重试');
+        const amount = slot.price.count * count;
+        if (!Number.isSafeInteger(amount)) throw businessError('INVALID_RARE_SHOP_COUNT', '购买数量无效');
+        if (slot.price.balance < amount) throw businessError('INSUFFICIENT_BALANCE', `${slot.price.name}余额不足`);
+
+        const reply = await rareShopService.buySlot(index, count, expected || {
+            itemId: slot.reward.id,
+            priceId: slot.price.id,
+            price: slot.price.count,
+        });
+        let catalog = null;
+        try { catalog = await getRareShop(); } catch {}
+        return {
+            purchase: {
+                index,
+                count,
+                reward: itemDto({ id: reply.itemId, count: reply.itemCount }),
+                cost: itemDto({ id: reply.costId, count: reply.costCount }),
+            },
+            catalog,
+            refreshRequired: !catalog,
+        };
+    });
+}
+
 async function getMysteryShop(): Promise<any> {
     const reply = await mysteryShopService.getActiveNPC();
     const npc = reply?.npc;
@@ -367,11 +458,58 @@ async function purchaseMysteryOffer(npcIdInput: unknown): Promise<any> {
     });
 }
 
+/**
+ * 狗粮在售清单（看护自动化用，只读）。
+ *
+ * 官方小程序的狗粮在「商城」里卖，MallGoods 自带奖励物品与币种（price.id），
+ * 可以严格筛出「金币(1001) + 奖励含 1/3/5 天狗粮」的商品，不需要猜币种。
+ * ShopService 各商店的狗粮动态商品作为回退一并合入（币种由 Goods.price_id 决定）。
+ */
+const DOG_FOOD_ITEM_IDS = new Set([90004, 90005, 90006]);
+/** 只读扫描这些商城分页找狗粮；purchaseMallProduct 只允许买 1/4/5。 */
+const DOG_FOOD_MALL_SLOTS = [1, 2, 3, 4, 5, 6];
+const DOG_FOOD_PURCHASABLE_SLOTS = new Set([1, 4, 5]);
+
+async function getDogFoodOffers(): Promise<any[]> {
+    const offers: any[] = [];
+    for (const slotType of DOG_FOOD_MALL_SLOTS) {
+        let catalog: any;
+        try { catalog = await getMallCatalog(slotType, 0); } catch { continue; }
+        for (const goods of (catalog?.goods || [])) {
+            const reward = (goods?.rewards || []).find((item: any) => DOG_FOOD_ITEM_IDS.has(Math.max(0, toNum(item?.id))));
+            if (!reward) continue;
+            offers.push({
+                source: 'mall',
+                shopId: slotType,
+                goodsId: Math.max(0, toNum(goods?.id)),
+                itemId: Math.max(0, toNum(reward?.id)),
+                itemCount: Math.max(1, toNum(reward?.count)),
+                currencyId: Math.max(0, toNum(goods?.price?.id)),
+                price: Math.max(0, toNum(goods?.price?.count)),
+                balance: goods?.price?.balance ?? null,
+                unlocked: goods?.purchasable === true,
+                canPurchase: DOG_FOOD_PURCHASABLE_SLOTS.has(slotType),
+                limitCount: Math.max(0, toNum(goods?.limit?.max)),
+                bought: Math.max(0, toNum(goods?.limit?.bought)),
+            });
+        }
+    }
+    try {
+        const shopOffers = await require('./skin-shop').getDogFoodShop();
+        for (const offer of (shopOffers || [])) offers.push({ ...offer, source: 'shop' });
+    } catch { /* 商店读取失败不影响商城清单 */ }
+    return offers;
+}
+
 module.exports = {
     getPropsShop,
     purchaseProps,
     getMallCatalog,
     purchaseMallProduct,
+    getDogFoodOffers,
     getMysteryShop,
     purchaseMysteryOffer,
+    getRareShop,
+    refreshRareShop,
+    purchaseRareShop,
 };

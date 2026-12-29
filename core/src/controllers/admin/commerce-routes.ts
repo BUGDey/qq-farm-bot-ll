@@ -15,6 +15,17 @@ const ERROR_MESSAGES: Record<string, string> = {
     INVALID_MYSTERY_NPC_ID: '神秘商人信息无效，请刷新后重试',
     MYSTERY_OFFER_STALE: '神秘商人货品已变化，请刷新后重试',
     MYSTERY_PURCHASE_NOT_CONFIRMED: '购买结果未确认，请刷新后查看',
+    INVALID_RARE_SHOP_SLOT: '货架位无效，请刷新稀有商店后重试',
+    INVALID_RARE_SHOP_COUNT: '购买数量必须是有效的正整数',
+    RARE_SHOP_SLOT_STALE: '稀有种子已变化，请刷新后重试',
+    RARE_SHOP_SLOT_UNAVAILABLE: '该稀有种子信息不完整，请刷新后重试',
+    RARE_SHOP_PRICE_CHANGED: '价格已变化，请刷新后重新确认',
+    RARE_SHOP_BALANCE_UNAVAILABLE: '货币余额未确认，请刷新后重试',
+    RARE_SHOP_LIMIT_EXCEEDED: '超过该稀有种子剩余可买数量',
+    RARE_SHOP_SOLD_OUT: '该稀有种子已售罄',
+    RARE_SHOP_RESULT_UNCONFIRMED: '购买结果与货架不符，请打开背包确认',
+    RARE_SHOP_AD_TOKEN_MISSING: '广告凭据为空，请稍后重试',
+    RARE_SHOP_AD_REPORT_FAILED: '广告观看未确认，货架尚未刷新',
 };
 
 function friendlyError(error: any): { code: string; message: string } {
@@ -53,6 +64,24 @@ function mountCommerceRoutes(app: Application, ctx: AdminContext): void {
     app.post('/api/ranch/illustrated/clear-new', withAccount((accountId: string) => ctx.provider.clearRanchIllustratedNew(accountId)));
     app.post('/api/ranch/:action/quote', withAccount((accountId: string, req: Request) => ctx.provider.prepareRanchAction(accountId, String(req.params.action), req.body)));
     app.post('/api/ranch/:action', withAccount((accountId: string, req: Request) => ctx.provider.operateRanch(accountId, String(req.params.action), req.body)));
+
+    // 餐厅玩法（restaurantpb）：状态与手动操作都走当前账号的网关连接。
+    app.get('/api/restaurant', withAccount((accountId: string, req: Request) => ctx.provider.getRestaurantState(accountId, String(req.query.view || 'overview'))));
+    app.get('/api/restaurant/career', withAccount((accountId: string) => ctx.provider.getRestaurantCareer(accountId)));
+    app.get('/api/restaurant/bag', withAccount((accountId: string) => ctx.provider.getRestaurantBag(accountId)));
+    app.get('/api/restaurant/tasks', withAccount((accountId: string) => ctx.provider.getRestaurantTasks(accountId)));
+    app.get('/api/restaurant/automation-report', withAccount((id: string) => ctx.provider.getRestaurantAutomationReport(id)));
+    app.get('/api/restaurant/automation-preview', withAccount((id: string) => ctx.provider.previewRestaurantAutomation(id)));
+    app.post('/api/restaurant/automation-review', withAccount((id: string, req: Request) => {
+        if (typeof req.body?.id !== 'string' || !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(req.body.id))
+            throw Object.assign(Error('核对记录无效'), { code: 'INVALID_ARGUMENT' });
+        return ctx.provider.reviewRestaurantAutomation(id, req.body.id);
+    }));
+    app.post('/api/restaurant/run-automation', withAccount((accountId: string, req: Request) => {
+        if (Object.keys(req.body || {}).length) throw Object.assign(Error('请保存餐厅策略后再执行'), { code: 'INVALID_ARGUMENT' });
+        return ctx.provider.runRestaurantAutomation(accountId, null, { manual: true });
+    }));
+    app.post('/api/restaurant/:action', withAccount((accountId: string, req: Request) => ctx.provider.operateRestaurant(accountId, String(req.params.action), req.body)));
 
     // 牧场拜访黑名单：非好友（服务端拒绝拜访）等不再巡查与展示。
     app.get('/api/ranch-friend-blacklist', withAccount(async (accountId: string) => ({ gids: store.getRanchFriendBlacklist(accountId) })));
@@ -97,6 +126,18 @@ function mountCommerceRoutes(app: Application, ctx: AdminContext): void {
     )));
 
     app.get('/api/props-shop', withAccount((accountId: string) => ctx.provider.getPropsShop(accountId)));
+    // 场景装扮 / 宠物商店（本地补丁，数据来自 worker 实包）
+    app.get('/api/decor-state', withAccount((accountId: string) => ctx.provider.getDecorState(accountId)));
+    app.get('/api/pet-shop', withAccount((accountId: string) => ctx.provider.getPetShop(accountId)));
+    // 宠物装扮（只含装扮/时装，不含犬只/食物；看护页与旅行页各用 pet-shop）
+    app.get('/api/pet-decor', withAccount((accountId: string) => ctx.provider.getPetDecor(accountId)));
+    // 装备/购买（本地补丁，写操作，worker 侧带写前复核）
+    app.post('/api/decor-equip', withAccount((accountId: string, req: Request) => (
+        ctx.provider.equipSkin(accountId, req.body?.skinId, req.body?.slotType)
+    )));
+    app.post('/api/shop-buy', withAccount((accountId: string, req: Request) => (
+        ctx.provider.buyShopGoods(accountId, req.body?.shopId, req.body?.goodsId, req.body?.price, req.body?.count)
+    )));
     app.post('/api/props-shop/purchase', withAccount((accountId: string, req: Request) => (
         ctx.provider.purchaseProps(accountId, req.body?.goodsId, req.body?.count, req.body?.expectedOffer)
     )));
@@ -107,6 +148,12 @@ function mountCommerceRoutes(app: Application, ctx: AdminContext): void {
 
     app.post('/api/game-mall/purchase', withAccount((accountId: string, req: Request) => (
         ctx.provider.purchaseMallProduct(accountId, req.body?.goodsId, req.body?.count, req.body?.slotType, req.body?.expectedPrice)
+    )));
+
+    app.get('/api/rare-shop', withAccount((accountId: string) => ctx.provider.getRareShop(accountId)));
+    app.post('/api/rare-shop/refresh', withAccount((accountId: string) => ctx.provider.refreshRareShop(accountId)));
+    app.post('/api/rare-shop/purchase', withAccount((accountId: string, req: Request) => (
+        ctx.provider.purchaseRareShop(accountId, req.body?.index, req.body?.count, req.body?.expected)
     )));
 
     app.get('/api/mystery-shop', withAccount((accountId: string) => (

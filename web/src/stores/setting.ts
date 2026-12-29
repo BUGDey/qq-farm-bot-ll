@@ -6,7 +6,6 @@ type RanchFeedStage = 'any' | 'longest' | 'to_production' | 'near_harvest'
 
 export interface AutomationConfig {
   ranch_harvest?: boolean
-  ranch_produce?: boolean
   ranch_buy?: boolean
   ranch_upgrade?: boolean
   ranch_activate_shed?: boolean
@@ -14,6 +13,7 @@ export interface AutomationConfig {
   ranch_market_organic?: boolean
   ranch_market_organic_poop?: boolean
   ranch_market_organic_pinecone?: boolean
+  ranch_market_discount_pinecone?: boolean
   ranch_grass?: boolean
   ranch_grass_buy?: boolean
   ranch_grass_threshold_percent?: number
@@ -32,6 +32,10 @@ export interface AutomationConfig {
   ranch_illustrated?: boolean
   ranch_share?: boolean
   ranch_daily_benefit?: boolean
+  ranch_lab_auto?: boolean
+  ranch_decor_place?: boolean
+  ranch_decor_gift?: boolean
+  ranch_open_shiny_gift?: boolean
   ranch_check_minutes?: number
   ranch_strategy?: string
   ranch_bag_fallback?: string
@@ -42,6 +46,7 @@ export interface AutomationConfig {
   farm?: boolean
   farm_harvest_tiangong?: boolean
   farm_push?: boolean
+  farm_illustrated?: boolean
   land_upgrade?: boolean
   friend?: boolean
   friend_auto_accept?: boolean
@@ -56,7 +61,10 @@ export interface AutomationConfig {
   friend_bad?: boolean
   friend_help_exp_limit?: boolean
   friend_help_protect_dog_ignore_exp_limit?: boolean
+  friend_close_help_harvest?: boolean
+  friend_close_help_plant?: boolean
   fertilizer_gift?: boolean
+  open_companion_gift?: boolean
   fertilizer_buy_organic?: boolean
   fertilizer_buy_normal?: boolean
   mystery_shop_auto_buy?: boolean
@@ -66,8 +74,114 @@ export interface AutomationConfig {
   mystery_shop_allow_diamond?: boolean
   mystery_shop_arrival_notify?: boolean
   mystery_shop_purchase_notify?: boolean
+  rare_shop_auto_refresh?: boolean
+  rare_shop_allow_gold?: boolean
+  rare_shop_allow_diamond?: boolean
+  rare_shop_purchase_notify?: boolean
+  rare_shop_execute_time?: string
+  rare_shop_stagger_minutes?: number
+  rare_shop_only_missing_illustrated?: boolean
   skip_own_weed_bug?: boolean
+  /** 巡田时跳过清理农场里已放置的互动道具（烟花/兔子/大葱），留给农场主手动点燃。 */
+  skip_auto_social_cleanup?: boolean
   show_manual_fertilizer?: boolean
+  solar_calendar_claim_events?: boolean
+  solar_calendar_claim_seasons?: boolean
+  solar_calendar_answer_quiz?: boolean
+  qingmei_auto_claim_seed?: boolean
+  qingmei_auto_brew_sell?: boolean
+  close_friend_auto_enabled?: boolean
+  close_friend_auto_interval_minutes?: number
+  close_friend_auto_gids?: string[]
+  close_friend_auto_place_item?: boolean
+  close_friend_auto_claim_reward?: boolean
+  /** 宠物旅行自动化（领奖 / 出游 / 买食物 / 看护换岗，默认全开） */
+  travel_auto_enabled?: boolean
+  travel_auto_claim_letter?: boolean
+  travel_auto_claim_settle?: boolean
+  travel_auto_claim_pass?: boolean
+  travel_auto_claim_initial?: boolean
+  /** @deprecated 已合并进 travel_auto_enabled，旧配置保留字段但界面不再展示 */
+  travel_auto_start_trip?: boolean
+  travel_auto_buy_food?: boolean
+  travel_auto_buy_allow_gold?: boolean
+  travel_auto_buy_allow_coupon?: boolean
+  travel_auto_buy_allow_diamond?: boolean
+  travel_auto_guard_swap?: boolean
+  /** 自动收取好友赠来的明信片（重复卡折成的碎片一并收下） */
+  travel_auto_claim_card?: boolean
+  /** 自动领取四川图鉴进度达标档位的奖励 */
+  travel_auto_claim_book_progress?: boolean
+  /** 文创藏品收集到后自动激活（0→1 星，只激活不升星） */
+  travel_auto_activate_collection?: boolean
+  /** 藏品评分达标后自动领取档位奖励（一次打包领所有达标档） */
+  travel_auto_claim_collection_score?: boolean
+  /** 看护剩余不足目标天数时自动补狗粮（背包优先，不足时按允许的币种买） */
+  pet_auto_feed?: boolean
+  /** 目标看护时长（天，1~30，默认 3） */
+  pet_auto_feed_target_days?: number
+  /** 允许用点券(1002)买狗粮；默认关，关闭时只认金币 */
+  pet_auto_feed_use_coupon?: boolean
+  /** 自动邀请同游：只邀请白名单里的好友，出发后 60 分钟窗口内有效 */
+  travel_auto_invite?: boolean
+  /** 自动接受同游邀请：只接受白名单里的好友 */
+  travel_auto_accept_invite?: boolean
+  /** 自动邀请白名单（好友 uid；空 = 一个都不邀请） */
+  travel_auto_invite_uids?: string[]
+  /** 自动接受白名单（好友 uid；空 = 一个都不接受） */
+  travel_auto_accept_uids?: string[]
+  /** QQ 餐厅日常自动化（餐厅策略设置） */
+  restaurant_auto_enabled?: boolean
+  restaurant_auto_task?: boolean
+  restaurant_auto_activity_claim?: boolean
+  restaurant_auto_mall_free?: boolean
+  restaurant_auto_mall_daily_welfare?: boolean
+  restaurant_auto_mall_opening_share?: boolean
+  restaurant_auto_clean_trash?: boolean
+  restaurant_auto_clean_social_items?: boolean
+  restaurant_auto_use_items?: boolean
+  restaurant_auto_use_decor?: boolean
+  restaurant_auto_buy_takeout?: boolean
+  restaurant_auto_buy_takeout_count?: number
+  restaurant_auto_buy_takeout_voucher?: boolean
+  restaurant_auto_buy_takeout_voucher_count?: number
+  restaurant_auto_buy_takeout_diamond?: boolean
+  restaurant_auto_buy_takeout_diamond_count?: number
+  restaurant_auto_buy_takeout_limited_voucher?: boolean
+  restaurant_auto_buy_takeout_limited_diamond?: boolean
+  restaurant_auto_buy_takeout_limited_diamond_count?: number
+  restaurant_auto_study?: boolean
+  restaurant_auto_recall_study?: boolean
+  restaurant_auto_research_recipe?: boolean
+  restaurant_auto_select_dish?: boolean
+  restaurant_auto_hire?: boolean
+  restaurant_auto_restock?: boolean
+  restaurant_auto_claim_reward?: boolean
+  restaurant_auto_patrol?: boolean
+  restaurant_auto_mooch?: boolean
+  restaurant_auto_place_items?: boolean
+  restaurant_interval_minutes?: number
+  restaurant_coin_reserve?: number
+  restaurant_daily_coin_limit?: number
+  restaurant_hire_hours?: number
+  restaurant_hire_limit?: number
+  restaurant_hire_roles?: number[]
+  restaurant_friend_gids?: string[]
+  restaurant_friend_blacklist?: string[]
+  restaurant_quiet_enabled?: boolean
+  restaurant_quiet_start?: string
+  restaurant_quiet_end?: string
+  restaurant_study_limit?: number
+  restaurant_restock_threshold?: number
+  restaurant_restock_count?: number
+  restaurant_dish_strategy?: 'level' | 'exp' | 'profit' | 'preferred'
+  restaurant_main_dish?: number
+  restaurant_side_dish?: number
+  restaurant_fallback_strategy?: 'none' | 'level' | 'exp' | 'profit'
+  restaurant_inventory_first?: boolean
+  restaurant_allow_stock_loss?: boolean
+  restaurant_decor_budget?: number
+  restaurant_auto_reveal_hint?: boolean
 }
 
 export interface IntervalsConfig {
@@ -97,6 +211,8 @@ export interface PushChannelOption {
 }
 
 export const PUSH_CHANNEL_OPTIONS: PushChannelOption[] = [
+  // 邮箱：接收地址存在 endpoint 里，发件方走「系统设置 → 邮件服务（SMTP）」的全局配置。
+  { label: '邮箱', value: 'email', docUrl: '' },
   { label: 'Webhook(自定义接口)', value: 'webhook', docUrl: '' },
   { label: 'Qmsg 酱', value: 'qmsg', docUrl: 'https://qmsg.zendee.cn/' },
   { label: 'Server 酱', value: 'serverchan', docUrl: 'https://sct.ftqq.com/' },
@@ -134,6 +250,7 @@ export interface OfflineConfig {
     offline: boolean
     mysteryArrival: boolean
     mysteryPurchase: boolean
+    rareShopPurchase: boolean
   }
   channel: string
   endpoint: string
@@ -165,6 +282,9 @@ export function isPushChannelConfigured(input?: Partial<OfflineChannelConfig>): 
     return false
   const endpoint = String(input.endpoint || '').trim()
   const token = String(input.token || '').trim()
+  // 邮箱渠道没有 token：按「至少有一个合法地址」判定，和 后端 isPushChannelConfigured 对齐。
+  if (channel === 'email')
+    return /^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$/.test(endpoint.split(/[,，;；\s]+/)[0] || '')
   if (channel === 'webhook')
     return endpoint.length > 0
   if (channel === 'dingtalk')
@@ -456,6 +576,11 @@ export const useSettingStore = defineStore('setting', () => {
   function applySavedSettings(payload: SettingsSavePayload, data: any) {
     const normalized = data && typeof data === 'object' ? data : {}
     for (const key of SAVEABLE_SETTINGS_KEYS) {
+      if (key === 'automation') {
+        // A partial restaurant save must not discard the farm and ranch switches.
+        Object.assign(settings.value.automation, payload.automation, normalized.automation)
+        continue
+      }
       if (Object.prototype.hasOwnProperty.call(payload, key))
         (settings.value as any)[key] = cloneValue(payload[key])
       if (Object.prototype.hasOwnProperty.call(normalized, key))

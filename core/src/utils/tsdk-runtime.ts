@@ -9,12 +9,21 @@ const { performance } = require('node:perf_hooks');
 const { CONFIG } = require('../config/config');
 const { ensureDataDir, getResourcePath } = require('../config/runtime-paths');
 const { log, logWarn } = require('./utils');
+const { isVerbose } = require('./log-throttle');
 
-const TSDK_VERSION = 'v3.9.0.1794737607';
-const TSDK_SHA256 = 'ab6eb0f0ee86ce8984b0c37a481ff51e7722961ff0b50a9f91e2fa9ff351ce74';
+// 两端各自下发独立构建：
+//   QQ   v3.9.0.1798455819 / 160930 B / 35fc50a0…（2026-12-29 11:12，QQEX 农场小程序
+//        解包目录 %APPDATA%\QQEX\miniapp\temps\miniapp_src\1112386029_3_b3d5303b82b0c9557047f185785cb7c5\tsdk\tsdk.wasm，
+//        同目录 game.js 内的版本串即 v3.9.0.1798455819，对应客户端 1.19.0.8_20261228）
+//   微信  v3.9.0.1798454949 / 160877 B / 451e303b…（2026-12-29 第 102 包 game.js + tsdk/tsdk.wasm，
+//        与 QQ 1.19.0.8_20261228 同步，对应客户端 1.19.0.8_20261228）
+// 二进制与版本号必须成对换：version 会被写进 wasm 内部再上报，
+// 只改其一会让 ACE 初始化直接失败。
+const TSDK_VERSION = 'v3.9.0.1798455819';
+const TSDK_SHA256 = '35fc50a0e0b26b09d80dd2c3f81ee52b9396fd112a34e1981d170cf278659709';
 const TSDK_BUILDS = Object.freeze({
     qq: { file: 'tsdk.wasm', version: TSDK_VERSION, sha256: TSDK_SHA256 },
-    wx: { file: 'tsdk-wx.wasm', version: 'v3.9.0.1794837963', sha256: 'd14a4f5d59c8a27128019dbad25fe3cd3d5243dfc389eb9bcbb345efb1cebc9a' },
+    wx: { file: 'tsdk-wx.wasm', version: 'v3.9.0.1798454949', sha256: '451e303b1a80d2a41304d43a5f10730d729e852740aa66bb962ad9582d867cf6' },
 });
 const MINI_PROGRAM_APP_IDS = Object.freeze({
     qq: '1112386029',
@@ -149,7 +158,21 @@ class TsdkRuntime {
     private warnOnce(key: string, message: string): void {
         if (this.warned.has(key)) return;
         this.warned.add(key);
-        logWarn('ACE', message, { event: 'tsdk_host_limitation', feature: key, ...this.getDiagnostics() });
+        const diagnostics: any = this.getDiagnostics();
+        // 宿主能力缺失是环境事实，不是每次握手都需要重新知道的事情。
+        // 保留 version/ready/sha256 用于对账，绝对路径只在排查模式下带（它每台机器都一样长）。
+        if (!isVerbose()) delete diagnostics.wasmPath;
+        // 跨实例折叠：同进程里多个账号 worker 会各报一遍，1 小时内只留一条，
+        // ready 变化（能力被真正启用/关闭）当作新信息重新报。
+        logWarn('ACE', message, {
+            event: 'tsdk_host_limitation',
+            feature: key,
+            ...diagnostics,
+            throttle: {
+                key: `tsdk_host:${diagnostics.platform}:${key}:${diagnostics.ready ? 1 : 0}`,
+                windowMs: 60 * 60 * 1000,
+            },
+        });
     }
 
     private recordUnsupportedAceVm(ptr: number): number {

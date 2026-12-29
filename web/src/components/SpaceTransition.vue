@@ -2,7 +2,11 @@
 import { computed } from 'vue'
 import { SPACE_TRANSITION_STYLE, spaceTransition } from '@/components/space-transition'
 
-const inRanch = computed(() => spaceTransition.value?.target === 'ranch')
+const target = computed(() => spaceTransition.value?.target)
+const destinationLabel = computed(() => target.value === 'ranch' ? '牧场' : target.value === 'restaurant' ? '餐厅' : '农场')
+const destinationIcon = computed(() => target.value === 'restaurant'
+  ? '/game-icons/restaurant.png'
+  : target.value === 'ranch' ? '/game-icons/ranch.png' : '/game-icons/farm.png')
 </script>
 
 <template>
@@ -15,8 +19,8 @@ const inRanch = computed(() => spaceTransition.value?.target === 'ranch')
       :style="SPACE_TRANSITION_STYLE"
     >
       <div class="space-transition__destination" role="status" aria-live="polite">
-        <span class="space-transition__icon" :class="inRanch ? 'i-fa-solid-paw' : 'i-fa-solid-seedling'" aria-hidden="true" />
-        <span>{{ inRanch ? '牧场' : '农场' }}</span>
+        <img class="space-transition__logo" :src="destinationIcon" :alt="destinationLabel" aria-hidden="true">
+        <span>{{ destinationLabel }}</span>
       </div>
     </div>
   </Teleport>
@@ -40,6 +44,10 @@ const inRanch = computed(() => spaceTransition.value?.target === 'ranch')
   --space-accent: var(--ui-warning);
 }
 
+.space-transition[data-target='restaurant'] {
+  --space-accent: #e4963c;
+}
+
 .space-transition[data-phase='hold'] {
   opacity: 1;
 }
@@ -56,10 +64,11 @@ const inRanch = computed(() => spaceTransition.value?.target === 'ranch')
   opacity: 0;
 }
 
-.space-transition__icon {
-  width: 30px;
-  height: 30px;
-  color: var(--space-accent);
+.space-transition__logo {
+  width: 54px;
+  height: 44px;
+  object-fit: contain;
+  filter: drop-shadow(0 4px 10px color-mix(in srgb, var(--space-accent) 30%, transparent));
 }
 
 .liquid-layout[data-space-phase='hold'] {

@@ -74,7 +74,7 @@ function submitBatchLock(locked: boolean) {
 }
 
 interface BagAction {
-  key: 'useCan' | 'place' | 'sell'
+  key: 'useCan' | 'useItem' | 'place' | 'sell'
   label: string
   title: string
   submit: string
@@ -88,6 +88,8 @@ function actionsFor(item: any): BagAction[] {
     actions.push({ key: 'useCan', label: '添加', title: '添加到罐头桶', submit: '添加到罐头桶' })
   else if (item.animalId)
     actions.push({ key: 'place', label: '放养', title: `放养${item.name}`, submit: '放养' })
+  else if (item.canUse)
+    actions.push({ key: 'useItem', label: '使用', title: `使用${item.name}`, submit: '使用' })
   if (item.canSell)
     actions.push({ key: 'sell', label: '出售', title: `出售${item.name}`, submit: '下一步' })
   return actions
@@ -97,11 +99,24 @@ const active = ref<{ item: any, action: BagAction } | null>(null)
 const destination = ref<string>('')
 const activeAction = computed(() => active.value?.action)
 const activeItem = computed(() => active.value?.item)
+/** 罐头桶容量上限（秒），对齐物品配置 7003/7004 的 max_count。 */
+const CAN_BUCKET_CAPACITY = 3_599_999
+function bucketIdOf(item: any): number {
+  return item.can?.feed_type === '有机罐头' ? 7004 : 7003
+}
 const activeMax = computed(() => {
   const item = activeItem.value
   if (!item)
     return 1
   const owned = Math.min(2147483647, Number(item.count) || 1)
+  if (activeAction.value?.key === 'useCan') {
+    const per = Number(item.can?.speed_up_secs) || 1
+    const bucket = state.value?.buckets?.find((b: any) => Number(b.id) === bucketIdOf(item))
+    const current = Number(bucket?.seconds ?? 0)
+    const room = Math.max(0, CAN_BUCKET_CAPACITY - current)
+    const fillable = Math.floor(room / per)
+    return Math.min(owned, fillable)
+  }
   if (activeAction.value?.key !== 'place')
     return owned
   const pen = pens.value.find(f => f.id === destination.value)
@@ -272,7 +287,9 @@ watch(currentAccountId, () => {
       :image="activeItem?.image"
       :caption="caption(activeItem)"
       :max="activeMax"
+      :default-count="activeAction?.key === 'useCan' ? activeMax : 1"
       :ready="activeAction?.key !== 'place' || !!destination"
+      :label="activeAction?.key === 'useCan' ? '添加数量' : '数量'"
       :submit-text="activeAction?.submit"
       @close="active = null"
       @submit="submit"
