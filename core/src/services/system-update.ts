@@ -236,7 +236,7 @@ function createSystemUpdateService(options: SystemUpdateServiceOptions = {}) {
                 mode: 'docker' as const,
                 repoRoot: null,
                 gitSupported: false,
-                unsupportedReason: '当前运行在 Docker 容器中。版本更新来源为 ' + OFFICIAL_UPDATE_REPO + ' 的 ' + OFFICIAL_UPDATE_BRANCH + ' 分支，请在宿主机拉取后执行 docker compose up -d --build --no-deps qq-farm-bot。',
+                unsupportedReason: '当前运行在 Docker 容器中。版本更新来源为 ' + OFFICIAL_UPDATE_REPO + ' 的 ' + OFFICIAL_UPDATE_BRANCH + ' 分支，请在宿主机拉取后执行 docker compose up -d --build qq-farm-bot session-host，同时更新后端和游戏连接宿主。宿主重启后需要重新登录游戏账号。',
                 applySupported: false,
                 applyUnsupportedReason: 'Docker 容器请通过镜像重建更新，不支持容器内自更新。',
             };

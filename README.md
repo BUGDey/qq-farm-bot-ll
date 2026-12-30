@@ -1,13 +1,19 @@
 # QQ 农场多账号挂机 + Web 面板
 
-原项目上游：[liyangpengs/qq-farm-bot](https://github.com/liyangpengs/qq-farm-bot)。
+当前项目同时维护以下两个仓库。
 
-基于 Node.js 的 QQ 农场自动化工具，提供多账号挂机、农场与好友自动化、独立图鉴与藏品、活动中心、商城、数据分析和 Web 控制面板。当前项目版本为 `20261117`，QQ 游戏协议版本为 `1.18.3.29_20261223`，微信游戏协议版本为 `1.18.3.29_20261223`，两端独立维护版本配置和 TSDK/WASM。
+- GitHub [BUGDey/qq-farm-bot-ll](https://github.com/BUGDey/qq-farm-bot-ll)
+- Gitee [bugdey/qq-farm-bot-ll](https://gitee.com/bugdey/qq-farm-bot-ll)
+
+原项目上游为 [liyangpengs/qq-farm-bot](https://github.com/liyangpengs/qq-farm-bot)。
+
+基于 Node.js 的 QQ 农场自动化工具，提供多账号挂机、农场与牧场自动化、餐厅经营、好友与密友互动、图鉴与藏品、宠物、活动中心、商城、数据分析和 Web 控制面板。当前后端版本为 `20261117`，Web 面板版本为 `20261124`，QQ 和微信默认游戏协议版本均为 `1.19.0.8_20261228`，两端独立维护版本配置和 TSDK/WASM。
 
 > [!IMPORTANT]
 > 首次启动会创建默认管理员 `admin` / `admin`，Web 面板默认端口为 `3007`。对外部署后请立即修改密码，并避免将未加防护的管理端口直接暴露到公网。
 
 ## 项目截图
+
 |  |  |
 | --- | --- |
 | ![项目截图 1](https://free.picui.cn/free/2026/08/21/6a87f4e28ce59.jpg) | ![项目截图 2](https://free.picui.cn/free/2026/08/21/6a87f4e2e5557.jpg) |
@@ -21,7 +27,7 @@
 ### 账号与登录
 
 - 游戏账号可无限添加并独立运行，每个账号可单独配置种植、好友、自动化和执行间隔策略
-- 支持抓包 Code 登录、微信扫码登录和 QQ扫码登录
+- 支持抓包 Code 登录、微信扫码登录和 QQ 扫码登录
 - 支持账号启停、状态监控、实时日志和离线提醒
 - Web 面板只保留一个超级管理员，不提供注册、普通用户和租户隔离
 
@@ -32,6 +38,13 @@
 - 支持一键务农、一键种植、一键收获、一键铲除和一键全收等面板操作
 - 支持多种种植策略、背包种子优先级、作物黑名单和执行间隔配置
 - 汇总任务、免费礼包、分享奖励、会员礼包、月卡礼包和图鉴奖励等每日状态，并按天自动处理支持的领取项
+
+### 牧场与餐厅
+
+- 牧场支持动物养殖、收获、补草、分阶段喂罐头、清洁、抚摸和好友互动，可按账号配置自动任务
+- 牧场面板包含背包、商城、图鉴、实验室、装扮、设施、任务和活动，集市兑换支持按货币分别控制
+- 餐厅支持菜谱、仓库、商城、可视化装修、工作、好友和活动页面，可配置补货、选菜、雇工、好友访问及消费额度等经营策略
+- 餐厅接口使用独立等待时长，餐厅登录兼容未返回扩展快照的响应，并校验返回的场景 ID
 
 ### 图鉴
 
@@ -51,6 +64,7 @@
 - 好友巡查合并为单次访问：每位好友只进一次农场，一次做完帮忙（除草/除虫/浇水）、偷菜和捣乱（放草/放虫）
 - 好友上场宠物按天缓存：进好友农场时顺手记录，另有后台分批的每日补齐，“护主犬经验满仍帮忙”不再每轮逐个进农场试探
 - 面板可对指定好友执行单次访问或农场操作
+- 密友面板可查看关系、申请、候选好友、亲密度、互动记录和每周互动额度
 
 ### 背包与交易
 
@@ -59,6 +73,7 @@
 - 查看神秘商人活动商品及购买状态
 - 浏览游戏商城商品、价格、折扣和限购信息，并执行购买
 - 查询种子、果实、道具和作物收益数据
+- 宠物面板提供看护、旅行和装扮入口，支持查看旅行进度与奖励
 
 ### 活动中心
 
@@ -77,13 +92,15 @@
 
 ### Web 控制面板
 
-- 概览、个人、活动、好友、分析、神秘商人、游戏商城和设置页面
+- 支持农场、牧场、餐厅切换，提供概览、个人、活动、好友、分析、游戏商城和设置页面
 - Socket.IO 实时状态与日志，全局使用单一暖白液态玻璃界面
 - PC 端使用固定侧栏，移动端使用顶部栏和底部导航，并针对常用操作完成响应式适配
 - 作物收益分析、策略预览、批量维护作物黑名单
 - 设置页统一管理游戏账号、自动化策略、运行环境、管理员密码和下线提醒
 - 在「系统设置 → 通知设置」中可同时启用多个推送渠道、单独测试各渠道，并设置离线自动清理时间
-- 检测上游新版本：侧栏徽标 + 更新弹窗 + 一键更新（需安装可选的宿主机更新器，见 [docs/updater.md](docs/updater.md)）
+- 源码部署支持版本检查、前后端在线更新和历史版本回滚，更新使用当前 GitHub 仓库的 `main` 分支
+- Docker 部署可安装宿主机更新器，通过侧栏徽标和更新弹窗执行构建、重启、健康检查及失败回滚，见 [docs/updater.md](docs/updater.md)
+- 系统设置支持 SMTP 邮箱推送、游戏资源配置与图片更新，以及多账号口令码兑换
 - 「系统设置 → QQ 机器人推送」用 QQ 机器人单聊推送出售、收获、任务、神秘商人等重要动态，带物品图标与好友头像，掉线时可直接在 QQ 里重新登录微信账号
 
 ## 技术栈
@@ -114,7 +131,7 @@ pnpm --version
 
 ### Linux 一键管理（含 NapCat / QQ 扫码）
 
-附带 [qq-farm.sh](qq-farm.sh) 管理脚本，以本仓库原有版本为基础，保留默认版、自动配置版、NapCat 管理、扫码修复和管理员密码重置菜单，适配当前项目的独立会话宿主及内置扫码插件。
+附带 [qq-farm.sh](qq-farm.sh) 管理脚本，提供默认版、自动配置版、NapCat 管理、扫码修复和管理员密码重置菜单，支持当前项目的独立会话宿主及内置 QQ 扫码插件。
 
 ```bash
 git clone https://github.com/BUGDey/qq-farm-bot-ll.git qq-farm-bot
@@ -126,9 +143,9 @@ bash qq-farm.sh install source   # 需要 Node.js 20.19+、npm、curl、tar、un
 bash qq-farm.sh install docker   # 需要 Docker + Compose 2，无需宿主安装 Node.js
 ```
 
-源码自动配置会安装 LinuxQQ / NapCat Shell、复制仓库内置插件、统一 WebUI 与插件 Token，构建并启动前端、后端和会话宿主。Docker 自动配置通过本项目 Compose 构建三个服务。支持 Linux x86_64 / aarch64；系统依赖使用 apt-get、dnf 或 yum 安装，下载保留原脚本的镜像和归档回退。
+源码自动配置会安装 LinuxQQ / NapCat Shell、复制仓库内置插件、统一 WebUI 与插件 Token，构建并启动前端、后端和会话宿主。Docker 自动配置通过本项目 Compose 构建三个服务。支持 Linux x86_64 / aarch64，系统依赖使用 apt-get、dnf 或 yum 安装，下载提供镜像和归档回退。
 
-启动后访问 `http://<服务器 IP>:3007`（可修改根目录 `.env` 的 `PORT`），首次账号为 `admin` / `admin`。修改密码后，在设置页添加 QQ 账号并扫码。扫码由后端直接调用 NapCat WebUI 和内置插件，无需另装授权服务。
+启动后访问 `http://<服务器 IP>:3007`，首次账号为 `admin` / `admin`。源码自动配置读取 `ADMIN_PORT`，也兼容根目录 `.env` 的 `PORT`，Docker 的宿主机映射端口由 `.env` 的 `PORT` 设置。修改密码后，在设置页添加 QQ 账号并扫码。扫码由后端直接调用 NapCat WebUI 和内置插件，无需另装授权服务。
 
 ```bash
 bash qq-farm.sh status source       # Docker 部署将 source 换成 docker
@@ -177,27 +194,21 @@ cd qq-farm-bot
 corepack enable
 bash ./start.sh
 
-# 内存不足以运行 vite/tsc 的机器：从独立 dist 分支同步构建产物后启动
-# （--prebuilt 等价于 QQ_FARM_PREBUILT=1，内部映射为 `service-control start --skip-build`）
-bash ./start.sh --prebuilt
-
 # 查看状态与日志
 bash status.sh
 
-# 停止服务
-bash ./stop.sh
+# 暂停后端，保留游戏连接
+bash ./stop.sh backend
+
+# 停止全部服务并关闭游戏连接
+bash ./stop.sh all
 ```
 
 首次启动会安装构建依赖并打包前端、后端和会话宿主。默认只显示当前步骤、进度和耗时。需要查看编译器的完整输出时，在命令后加 `--verbose` 或 `-v`。再次启动可复用现有发布包。如果从旧版单进程脚本迁移，请先在旧版本运行一次原有的 `bash stop.sh`，升级后启动服务并登录账号。从这次登录开始，会话由独立宿主管理。
 
-构建产物（`core/dist`、`web/dist`、`core/client.js`、`packages/session-contract/dist`）已被 `.gitignore` 忽略，不提交到源码分支，而是发布在独立的 `dist` 分支（每次全量构建后强推单个 commit，提交信息中的 `source:` 记录对应的源码 `<sha>`）。能构建的机器在提交源码后执行：
+构建产物（`core/dist`、`web/dist`、`core/client.js`、`packages/session-contract/dist`）已被 `.gitignore` 忽略。当前项目使用 `main` 分支发布源码，默认在部署机通过 `bash start.sh` 或 `bash update.sh` 构建。
 
-```bash
-node tools/publish-dist.cjs            # 全量构建（自动清空旧产物）→ 校验无残留 → 强推 origin/dist
-node tools/publish-dist.cjs --no-push  # 只生成本地 dist 提交，不推送
-```
-
-部署机或低内存机器不需要编译，从 `dist` 分支同步产物即可：
+仓库还提供可选的预构建运行工具。只有部署远端已发布与当前源码配套的 `dist` 分支时，低内存机器才可使用以下命令。
 
 ```bash
 node tools/pull-dist.cjs              # 拉取 origin/dist 并覆盖本地产物（不污染 git 跟踪状态）
@@ -209,7 +220,7 @@ QQ_FARM_PREBUILT=1 bash update.sh     # 预构建模式更新（面板一键更�
 
 前端类型检查已与生产构建拆分，需要单独检查时执行 `pnpm typecheck:web`。
 
-源码部署通过 `bash start.sh` 启动后，可以在「设置 → 系统设置 → 版本更新」检查当前分支，选择「仅拉取代码」或「拉取并更新」。只改页面时，只更新网页；只改服务端时，复用当前网页。两者都已是目标版本时直接结束。第一次从旧版升级时会先记录版本信息。构建期间可以继续使用面板。新版就绪后页面会在当前位置刷新，有未保存的设置时会先提示。
+源码部署通过 `bash start.sh` 启动后，可以在「设置 → 系统设置 → 版本更新」检查更新，选择「仅拉取代码」或「拉取并更新」。在线更新要求部署目录跟踪当前 GitHub 仓库的 `main` 分支，工作区无未提交修改且没有未推送提交。只改页面时，只更新网页，只有服务端变化时复用当前网页。两者都已是目标版本时直接结束。第一次从旧版升级时会先记录版本信息。构建期间可以继续使用面板。新版就绪后页面会在当前位置刷新，有未保存的设置时会先提示。
 
 「历史版本与回滚」默认开启备份。关闭后，从下次更新起不再新增可回退版本，已有备份仍可回退或手动删除。QQ、微信客户端版本一致且后端支持当前会话宿主时，可以在线回滚。有配对记录的备份会一起恢复前端，旧备份可单独回退后端。批量清理会保留正在使用的版本和旧页面仍需加载的静态资源。
 
@@ -237,9 +248,9 @@ git clone https://github.com/BUGDey/qq-farm-bot-ll.git qq-farm-bot
 cd qq-farm-bot
 docker compose up -d --build
 
-# 更新前端与后端，并保留正在运行的会话宿主
-docker compose build qq-farm-bot
-docker compose up -d --no-deps qq-farm-bot
+# 更新业务服务和会话宿主，完整应用游戏连接与餐厅修复
+git pull --ff-only
+docker compose up -d --build qq-farm-bot session-host
 
 # 查看状态和日志
 docker compose ps
@@ -259,7 +270,7 @@ PORT=3008
 TZ=Asia/Shanghai
 ```
 
-Compose 分别运行 `session-host` 和 `qq-farm-bot`，通过 `qq-farm-runtime` 卷共享本地套接字。需要更换宿主镜像时，请安排账号重新登录。
+Compose 分别运行 `session-host` 和 `qq-farm-bot`，通过 `qq-farm-runtime` 卷共享本地套接字。上面的更新命令会一并重建业务服务和会话宿主，宿主重启会关闭游戏连接，之后需重新登录账号。仅在确认本次更新完全不涉及会话宿主、连接协议和餐厅登录时，才可单独构建业务镜像，再执行 `docker compose up -d --no-deps qq-farm-bot` 保留宿主。仓库根目录 `.env` 默认启用 `napcat` profile，会同时启动内置 NapCat。如仅使用有效 Code 或微信登录，可设置 `NAPCAT_LOGIN_ENABLED=false` 并移除 `COMPOSE_PROFILES=napcat`。需要更换宿主镜像时，请安排账号重新登录。
 
 Docker 业务数据、日志和 NapCat 配置绑定到 `../data/`（可用 `FARM_DOCKER_DATA_DIR` 覆盖），会话宿主运行状态保存在 `qq-farm-runtime` 命名卷中。`docker compose down` 保留这些数据；`down -v` 会删除会话运行卷。迁移目录前请备份。
 
@@ -275,7 +286,9 @@ NPM_REGISTRY=https://registry.npmmirror.com/
 
 ### 面板内更新（可选）
 
-`tools/updater` 提供宿主机侧更新器：定时检查上游新提交并推送 Bark 通知，在面板侧栏显示「新版本」徽标，支持在更新弹窗里一键构建、重启、健康检查与失败回滚。安装与配置见 [docs/updater.md](docs/updater.md)。未安装时面板只提示「尚未检测到宿主机更新器」，其余功能不受影响。
+源码部署可直接使用「设置 → 系统设置 → 版本更新」。Docker 容器内的版本更新页会提示在宿主机拉取代码并重建容器。
+
+Docker 部署也可安装 `tools/updater` 宿主机更新器，定时检查当前 GitHub 仓库的 `main` 分支并推送 Bark 通知，在面板侧栏显示「新版本」徽标，通过更新弹窗执行构建、重启、健康检查和失败回滚。安装与配置见 [docs/updater.md](docs/updater.md)。未安装时仅提示「尚未检测到宿主机更新器」，其他功能可正常使用。
 
 ### 二进制发布版
 
@@ -300,7 +313,7 @@ chmod +x ./qq-farm-bot
 1. 打开 Web 面板，使用 `admin` / `admin` 登录。
 2. 进入“设置 → 系统设置”修改管理员密码。
 3. 如需 QQ 扫码登录，运行 `bash qq-farm.sh` 选择自动配置版，或用 Compose 的 `napcat` profile 启动内置服务。管理脚本会配置插件、Token 和登录设置。
-4. 在设置页添加游戏账号，可使用有效 Code、微信扫码或 QQ扫码登录。
+4. 在设置页添加游戏账号，可使用有效 Code、微信扫码或 QQ 扫码登录。
 5. 为账号配置种植、自动化和好友策略，并按需设置实例级下线提醒。
 6. 启动账号，在概览页确认连接状态、农场数据和实时日志。
 
@@ -319,6 +332,10 @@ QQ 扫码由项目内置后端和 `napcat/plugins/qq-miniapp-openauth` 插件共
 | `TZ` | `Asia/Shanghai` | Docker Compose | 容器时区 |
 | `NODE_ENV` | `production` | Docker | Compose 当前固定为生产环境 |
 | `LOG_LEVEL` | `info` | 后端 | 服务端日志级别 |
+| `FARM_DATA_DIR` | `core/data/` | 源码 | 自定义业务数据目录，管理脚本会传递给后端 |
+| `FARM_DOCKER_DATA_DIR` | `../data` | Docker Compose | 业务数据、日志及 NapCat 配置在宿主机的持久化目录 |
+| `NAPCAT_LOGIN_ENABLED` | 根目录 `.env` 为 `true` | 后端、Compose | 是否启用内置 NapCat QQ 扫码链路 |
+| `COMPOSE_PROFILES` | 根目录 `.env` 为 `napcat` | Docker Compose | 启用配套 NapCat 服务，清空后只运行农场和会话宿主 |
 
 管理员账号不通过环境变量初始化。首次运行会自动创建 `admin` / `admin`，之后的管理员凭据保存在数据目录的 `admin.json` 中。项目不提供注册或新增管理员功能。
 
@@ -371,7 +388,7 @@ QQ 扫码由项目内置后端和 `napcat/plugins/qq-miniapp-openauth` 插件共
 | --- | --- |
 | 源码运行 | `core/data/` |
 | 二进制运行 | 可执行文件同级的 `data/` |
-| Docker | `/app/core/data`，映射到 `qq-farm-data` 命名卷 |
+| Docker | 容器内 `/app/core/data`，默认绑定宿主机项目上一级的 `data/`，可用 `FARM_DOCKER_DATA_DIR` 覆盖 |
 
 管理员凭据、游戏账号、配置、活动状态和日志都属于运行数据。升级、迁移或重新部署前，建议先停止服务并备份整个数据目录或 Docker 命名卷，而不是只复制单个 JSON 文件。
 
@@ -400,6 +417,8 @@ qq-farm-bot/
 ├── docs/                  # 项目专题文档
 ├── packages/session-contract/ # 本地通信、运行路径与进程锁
 ├── tools/                 # 发布控制、配置下载、图片下载与协议分析工具
+├── napcat/                # NapCat 容器入口与内置 QQ 小程序授权插件
+├── qq-farm.sh             # Linux 管理、自动安装与 QQ 扫码配置
 ├── docker-compose.yml
 ├── pnpm-workspace.yaml
 └── package.json
@@ -420,8 +439,7 @@ qq-farm-bot/
 | `pnpm -C web build:analyze` | 构建 Web 并生成 bundle 分析报告 |
 | `pnpm build:core` | 编译后端 TypeScript |
 | `pnpm build` | 构建前端和后端，复用本机已编译的文件 |
-| `node tools/publish-dist.cjs` | 全量构建并发布产物到独立 `dist` 分支（要求源码工作区干净） |
-| `node tools/pull-dist.cjs` | 从 `dist` 分支同步构建产物到本地工作区（低内存/部署机用） |
+| `node tools/pull-dist.cjs` | 可选预构建模式，需远端已发布配套 `dist` 分支 |
 | `bash tools/setup-github-proxy.sh` | 为当前仓库配置国内 GitHub 镜像拉取，自动探测可用镜像，不影响推送地址 |
 | `pnpm package:release` | 构建四个平台的独立二进制文件 |
 | `pnpm -C core test` | 编译 Core 并运行抓包协议、活动和请求并发测试 |
