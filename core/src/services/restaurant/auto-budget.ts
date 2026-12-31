@@ -1,6 +1,26 @@
 import { randomUUID } from 'node:crypto';
 import type { RecipeTrials } from './auto-recipes';
 
+export interface StudyHostDishMark {
+    recipeId: number;
+    level: number;
+    isMain: boolean;
+}
+export interface StudyHostMark {
+    status: 'learnable' | 'exhausted' | 'locked' | 'busy';
+    checkedAt: number;
+    myLevel: number;
+    cuisineId?: number;
+    hostRestaurantLevel?: number;
+    hostFarmLevel?: number;
+    learnableDishes?: StudyHostDishMark[];
+    nextUnlockLevel?: number;
+    maxDishLevel?: number;
+    hasLearnableSide?: boolean;
+    lastCode?: number;
+    busyUntil?: number;
+}
+
 const { readJsonFileStrict, writeJsonFileAtomic } = require('../json-db');
 const { getAmbientSendContext, runWithSendContext } = require('../ranch/context');
 
@@ -25,6 +45,8 @@ interface State {
     spent: number;
     vouchers: number;
     diamonds: number;
+    voucherSpent?: number;
+    diamondSpent?: number;
     /** 各外卖购买路（voucher / diamond / limited_voucher / limited_diamond）的当日已购份数。 */
     takeoutCounts?: Record<string, number>;
     runs: number;
@@ -34,23 +56,66 @@ interface State {
     pending: Reservation[];
     waitForSellout?: Record<number, number>;
     trials?: Record<number, RecipeTrials>;
+    studyHosts?: Record<string, StudyHostMark>;
 }
 const nonnegative = (n: number) => Number.isSafeInteger(n) && n >= 0;
 
 function currentAccount() {
     const gid = String(require('../../utils/network').getUserState().gid || '');
     if (!/^[1-9]\d*$/.test(gid)) throw Error('餐厅账号未连接');
-    return { file: require('../../config/runtime-paths').getDataFile('restaurant-auto', gid + '.json'),
-        day: require('../../utils/utils').getSystemDateKey() };
+    const { getDataFile } = require('../../config/runtime-paths');
+    return {
+        file: getDataFile(`restaurant-auto-${gid}.json`),
+        // 旧版本按账号存放于 restaurant-auto/<gid>.json，升级后需回退读取并迁移。
+        legacyAccount: getDataFile('restaurant-auto', `${gid}.json`),
+        legacy: getDataFile('restaurant-auto'),
+        day: require('../../utils/utils').getSystemDateKey(),
+    };
+}
+
+function readLegacy(candidate: string | undefined, allowDirectory = false): any {
+    if (!candidate) return undefined;
+    const fs = require('node:fs');
+    let stat;
+    try {
+        stat = fs.statSync(candidate);
+    } catch (cause: any) {
+        if (cause?.code === 'ENOENT' || cause?.code === 'ENOTDIR') return undefined;
+        throw cause;
+    }
+    if (stat.isDirectory()) {
+        if (allowDirectory) return undefined;
+        throw Error('餐厅历史账本路径异常，请核对');
+    }
+    return readJsonFileStrict(candidate);
 }
 
 export function makeGuard(auto: any, snapshot: any, scope = currentAccount()) {
     const { day, file } = scope;
-    const state: State = readJsonFileStrict(file, () => ({
-        day, spent: 0, vouchers: 0, diamonds: 0, runs: 0, lastRunAt: 0, lastMessage: '', paused: false, pending: [],
-    }));
+    const state: State = readJsonFileStrict(file, () => {
+        // 兼容两代历史账本：旧版按账号存放在 restaurant-auto/<gid>.json；
+        // 更早的无归属账本（单文件）仍保守继承限额且不覆盖旧文件。
+        const accountLedger = readLegacy(scope.legacyAccount);
+        const previous = accountLedger === undefined ? readLegacy(scope.legacy, true) : accountLedger;
+        if (previous === undefined) return {
+            day, spent: 0, vouchers: 0, diamonds: 0, voucherSpent: 0, diamondSpent: 0, runs: 0, lastRunAt: 0, lastMessage: '', paused: false, pending: [],
+        };
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(previous?.day) ||
+            ![previous?.spent, previous?.vouchers, previous?.diamonds, previous?.runs].every(nonnegative) ||
+            !Array.isArray(previous?.pending) || previous.pending.some((r: Reservation) => !r?.id || !r.key))
+            throw Error('餐厅历史账本异常，请核对');
+        return { ...previous, lastMessage: '', lastRunAt: 0, runs: 0,
+            pending: previous.pending.map((row: Reservation) => ({
+                ...row, label: '旧版账本待核对操作', message: '请核对游戏内库存与余额',
+            })) };
+    });
     if (!state || !Array.isArray(state.pending) || ![state.spent, state.vouchers, state.diamonds, state.runs].every(nonnegative)
         || state.pending.some(r => !r?.id || !r.key)) throw Error('餐厅自动化账本异常，请核对');
+    // Older ledgers tracked paid takeout units but not their currency amount.
+    // Preserve safety for the rest of that day when the historical debit cannot be reconstructed.
+    if (state.voucherSpent === undefined) state.voucherSpent = state.vouchers ? Number.MAX_SAFE_INTEGER : 0;
+    if (state.diamondSpent === undefined) state.diamondSpent = state.diamonds ? Number.MAX_SAFE_INTEGER : 0;
+    if (!nonnegative(state.voucherSpent) || !nonnegative(state.diamondSpent)) throw Error('餐厅自动化账本异常，请核对');
     // 旧账本没有按购买路分列的份数，按货币维度补齐，避免升级后当天额度被重复计算。
     if (!state.takeoutCounts || typeof state.takeoutCounts !== 'object') state.takeoutCounts = {};
     if (!Number.isSafeInteger(state.takeoutCounts.voucher) && state.vouchers > 0) state.takeoutCounts.voucher = state.vouchers;
@@ -59,12 +124,12 @@ export function makeGuard(auto: any, snapshot: any, scope = currentAccount()) {
         if (!nonnegative(v)) delete state.takeoutCounts[k];
     }
     if (state.day !== day) Object.assign(state, {
-        day, spent: 0, vouchers: 0, diamonds: 0, takeoutCounts: {}, runs: 0, lastRunAt: 0, lastMessage: '', paused: false,
+        day, spent: 0, vouchers: 0, diamonds: 0, voucherSpent: 0, diamondSpent: 0, takeoutCounts: {}, runs: 0, lastRunAt: 0, lastMessage: '', paused: false,
     });
     const save = () => writeJsonFileAtomic(file, state);
     function report() {
-        const { trials: _trials, waitForSellout: _wait, ...visible } = state;
-        return { ...visible, pending: state.pending.map(({ id, label, createdAt, message }) => ({ id, label, createdAt, message })) };
+        const { trials: _trials, waitForSellout: _wait, studyHosts: _studyHosts, ...visible } = state;
+        return { ...visible, pending: state.pending.map(({ id, label, createdAt, message, currency, amount }) => ({ id, label, createdAt, message, currency, amount })) };
     }
     function saveTrials(recipeId: number, trials: RecipeTrials) {
         state.trials ??= {};
@@ -72,6 +137,13 @@ export function makeGuard(auto: any, snapshot: any, scope = currentAccount()) {
         save();
     }
     const getTrials = (recipeId: number) => state.trials?.[recipeId];
+    const getStudyHosts = (): Record<string, StudyHostMark> => (state.studyHosts && typeof state.studyHosts === 'object' ? state.studyHosts : {});
+    function saveStudyHost(hostGid: string, mark: StudyHostMark) {
+        if (!hostGid) return;
+        state.studyHosts ??= {};
+        state.studyHosts[hostGid] = mark;
+        save();
+    }
     const isPending = (key: string) => state.pending.some(r => r.key === key);
     const isSlotPending = (slotId: number) => state.pending.some(r =>
         r.key.startsWith(`restock:${slotId}:`) || r.key.startsWith(`replaceDish:${slotId}:`));
@@ -87,9 +159,17 @@ export function makeGuard(auto: any, snapshot: any, scope = currentAccount()) {
     }
     async function availableCoins() {
         const reserve = auto.restaurant_coin_reserve ?? 0;
-        const limit = auto.restaurant_daily_coin_limit ?? 0;
-        if (!nonnegative(reserve) || !nonnegative(limit) || state.paused) return 0;
-        return Math.max(0, Math.min((amounts.get(1034) || 0) - reserve, limit ? limit - state.spent : Infinity));
+        const legacyDaily = auto.restaurant_daily_coin_limit ?? 0;
+        const safetyDaily = auto.restaurant_coin_daily ?? 0;
+        const dailyLimits = [legacyDaily, safetyDaily].filter((n): n is number => nonnegative(n) && n > 0);
+        const dailyAllowance = dailyLimits.length ? Math.min(...dailyLimits) - state.spent : Infinity;
+        const actionLimit = auto.restaurant_coin_limit ?? 0;
+        if (!nonnegative(reserve) || !nonnegative(legacyDaily) || !nonnegative(safetyDaily) || state.paused) return 0;
+        if (auto.restaurant_coin_daily !== undefined && !nonnegative(auto.restaurant_coin_daily)) return 0;
+        if (auto.restaurant_coin_limit !== undefined && !nonnegative(actionLimit)) return 0;
+        if (auto.restaurant_coin_daily === 0 || auto.restaurant_coin_limit === 0) return 0;
+        return Math.max(0, Math.min((amounts.get(1034) || 0) - reserve, dailyAllowance,
+            actionLimit > 0 ? actionLimit : Infinity));
     }
 
     /** 外卖购买路的额度键；缺省按货币维度（厨神券 voucher / 钻石 diamond）。 */
@@ -117,14 +197,37 @@ export function makeGuard(auto: any, snapshot: any, scope = currentAccount()) {
         if (!key || !nonnegative(amount) || isPending(key)) return null;
         const hint = key.startsWith('hint:') && currency === 1034;
         if (hint && (state.paused || auto.restaurant_auto_reveal_hint !== true ||
-            auto.restaurant_daily_coin_limit || auto.restaurant_coin_reserve)) return null;
+            auto.restaurant_daily_coin_limit || auto.restaurant_coin_reserve ||
+            auto.restaurant_coin_limit === 0 || auto.restaurant_coin_daily === 0 || await availableCoins() === 0)) return null;
         const unit = currency === 1034 ? 'spent' : currency === 1036 ? 'vouchers' : 'diamonds';
         const quotaName = unit === 'spent' ? '' : takeoutQuota(currency, q.quota);
         if (currency === 1034) {
-            if (amount > await availableCoins()) return null;
+            const perAction = auto.restaurant_coin_limit ?? 0;
+            if ((auto.restaurant_coin_limit !== undefined && !nonnegative(perAction)) ||
+                (perAction > 0 && amount > perAction) || amount > await availableCoins()) return null;
         } else if (![1004, 1036].includes(currency) || !key.startsWith('takeout:') || !amount
-            || !takeoutLeft(currency, q.quota, q.cap) || (amounts.get(currency) || 0) < amount) return null;
+            || !takeoutLeft(currency, q.quota, q.cap)) return null;
+        else {
+            const reserve = currency === 1004 ? (auto.restaurant_diamond_reserve ?? 0) : (auto.restaurant_voucher_reserve ?? 0);
+            const daily = currency === 1004 ? (auto.restaurant_diamond_daily ?? 0) : (auto.restaurant_voucher_daily ?? 0);
+            const used = currency === 1004 ? (state.diamondSpent ?? 0) : (state.voucherSpent ?? 0);
+            if (!nonnegative(reserve) || !nonnegative(daily) || daily === 0 || used + amount > daily) return null;
+            let balance = amounts.get(currency) || 0;
+            if (currency === 1004) {
+                try {
+                    const info = await require('../pay').getRechargeInfo();
+                    const liveBalance = Number(info?.recharge_infos?.[0]?.balance);
+                    if (Number.isSafeInteger(liveBalance) && liveBalance >= 0) balance = liveBalance;
+                } catch (cause) {
+                    if (require('./round').stopOnGatewayYield(cause)) throw cause;
+                    // 余额未确认时沿用仓库快照，不足则拒绝购买。
+                }
+            }
+            if (!Number.isSafeInteger(balance) || balance < 0 || balance - reserve < amount) return null;
+        }
         const debit = unit === 'spent' ? amount : 1;
+        const currencyUnit = currency === 1004 ? 'diamondSpent' : currency === 1036 ? 'voucherSpent' : '';
+        if (currencyUnit) (state as any)[currencyUnit] = ((state as any)[currencyUnit] ?? 0) + amount;
         const entry: Reservation = { ...q, id: randomUUID(), createdAt: Date.now(), message: '操作结果未确认，请核对游戏内库存与余额' };
         state[unit] += debit;
         // 按购买路分列当日份数，礼包商店与限时商店各算各的额度。
@@ -172,11 +275,14 @@ export function makeGuard(auto: any, snapshot: any, scope = currentAccount()) {
                     state.waitForSellout[q.swap.slotId] = q.swap.currentId;
                 }
                 state[unit] -= debit;
+                if (currencyUnit) (state as any)[currencyUnit] = Math.max(0, ((state as any)[currencyUnit] ?? 0) - amount);
                 if (quotaName) counts[quotaName] = Math.max(0, (counts[quotaName] ?? 0) - 1);
                 state.pending = state.pending.filter(r => r.id !== entry.id);
             } else {
                 if (hint || cause?.outcomeUnknown) state.paused = true;
-                entry.message = String(cause?.message || '结果未知').slice(0, 160);
+                if (cause instanceof Error) Object.assign(cause, { outcomeUnknown: true });
+                const reason = String(cause?.message || '结果未知').slice(0, 160);
+                entry.message = returned ? reason : '已发送，结果未确认：' + reason;
                 if (amount) amounts.set(currency, Math.max(0, (amounts.get(currency) || 0) - amount));
             }
             save();
@@ -188,6 +294,7 @@ export function makeGuard(auto: any, snapshot: any, scope = currentAccount()) {
         const index = state.pending.findIndex(row => row.id === id);
         if (index < 0) throw Error('核对记录不存在或已处理');
         state.pending.splice(index, 1);
+        if (state.pending.length === 0) state.paused = false;
         save();
         return report();
     }
@@ -198,7 +305,7 @@ export function makeGuard(auto: any, snapshot: any, scope = currentAccount()) {
         save();
     }
     return { perform, availableCoins, takeoutLeft, report, acknowledge, finish, isPending, isSlotPending, mustSellOut,
-        getTrials, saveTrials };
+        getTrials, saveTrials, getStudyHosts, saveStudyHost };
 }
 
 export function automationReport(id?: string) {

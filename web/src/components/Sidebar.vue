@@ -8,8 +8,8 @@ import { useRoute, useRouter } from 'vue-router'
 import api from '@/api'
 import AccountModal from '@/components/AccountModal.vue'
 import ConfirmModal from '@/components/ConfirmModal.vue'
-import RemarkModal from '@/components/RemarkModal.vue'
 import GameIcon from '@/components/GameIcon.vue'
+import RemarkModal from '@/components/RemarkModal.vue'
 import { useCopyFeedback } from '@/composables/useCopyFeedback'
 import { useUnsavedEditGuard } from '@/composables/useUnsavedEditGuard'
 import { getSpaceMenu, spaceOfRoute } from '@/router/menu'
@@ -359,8 +359,8 @@ function confirmRelogin() {
 const navItems = computed(() => {
   const space = spaceOfRoute(route.meta)
   const items = getSpaceMenu(space)
-    // 活动聚合页由移动端底栏「活动」进入；桌面侧栏保留「开业大吉」「爆单计划」独立入口（好友之后）。
-    .filter(item => space !== 'restaurant' || String(item.meta?.restaurantSection || '') !== 'activity')
+    // 餐厅侧栏显示活动聚合页，个人页顶栏提供任务和仓库入口。
+    .filter(item => space !== 'restaurant' || !['opening', 'battlePass', 'tasks', 'warehouse'].includes(String(item.meta?.restaurantSection || '')))
   return items.map(item => ({
     path: item.path ? `/${item.path}` : '/',
     label: item.label,
